@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Local CI: lint, format, types, tests. Merge only when this passes (README_DEVELOPMENT_GUIDE §4).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PY=${PYTHON:-.venv/bin/python}
+
+echo "== ruff check";   "$PY" -m ruff check mas tests
+echo "== ruff format";  "$PY" -m ruff format --check mas tests
+echo "== mypy";         "$PY" -m mypy mas
+echo "== pytest";       "$PY" -m pytest "$@"
+echo "== schema export"; "$PY" -m mas.contracts export-schema --out build/json-schema >/dev/null
+echo "== config check"; "$PY" -m mas.config check configs/experiments/dev-smoke.yaml >/dev/null
+echo "All checks passed."

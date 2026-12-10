@@ -11,22 +11,24 @@ The environment the agents live in: map, locations, time, weather and seasons, r
 A town is a graph of **locations** (not a tile grid). Edges have a travel time in ticks.
 
 ```yaml
-locations:
-  - { id: loc-square,  kind: public,   capacity: null }
-  - { id: loc-market,  kind: market }
-  - { id: loc-orchard, kind: resource_area }
-  - { id: loc-forest-north, kind: resource_area }
-  - { id: loc-homes-east, kind: residential }
-  - { id: loc-gate, kind: gate }         # leads to other towns
-edges:
-  - [loc-square, loc-market, 1]
-  - [loc-square, loc-orchard, 3]
-  - [loc-square, loc-forest-north, 4]
-  - [loc-square, loc-homes-east, 1]
-  - [loc-square, loc-gate, 2]
-layout: { loc-square: [0, 0], loc-market: [1, 0], ... }   # 2D positions for the UI only
+world_template:
+  id: river_valley
+  locations:
+    - { id: loc-square,  kind: public,   capacity: null }
+    - { id: loc-market,  kind: market }
+    - { id: loc-orchard, kind: resource_area }
+    - { id: loc-forest-north, kind: resource_area }
+    - { id: loc-homes-east, kind: residential }
+    - { id: loc-gate, kind: gate }         # leads to other towns
+  edges:
+    - [loc-square, loc-market, 1]
+    - [loc-square, loc-orchard, 3]
+    - [loc-square, loc-forest-north, 4]
+    - [loc-square, loc-homes-east, 1]
+    - [loc-square, loc-gate, 2]
+  layout: { loc-square: [0, 0], loc-market: [1, 0], loc-orchard: [-2, 1] }   # 2D positions for the UI only
 ```
-A graph keeps perception simple ("who is at my location") and is easy to visualise in 2D. Map templates live in `configs/worlds/`; all towns in an experiment use the same template unless the map is a variable.
+A graph keeps perception simple ("who is at my location") and is easy to visualise in 2D. Map templates live in `configs/worlds/` (the full example is `configs/worlds/river_valley.yaml`); a town picks one with `town.world_template`; all towns in an experiment use the same template unless the map is a variable.
 
 ## 3. Time
 
@@ -47,12 +49,13 @@ Weather is a seeded Markov chain per town (`transition matrix` per season).
 ## 5. Resources and nodes
 
 ```yaml
-resources: [food, wood, stone, herbs, tools, coins]
-nodes:
-  - { id: node-orchard-1, location: loc-orchard, resource: food, level: 40, capacity: 60,
-      regen: { base: 2.0, per_season: { winter: 0.2, summer: 1.5 } }, skill: gathering }
-  - { id: node-forest-north-1, location: loc-forest-north, resource: wood, level: 80, capacity: 100,
-      regen: { base: 1.0 } }
+resources: [food, wood, stone, herbs, tools, coins]   # economy resources file; short form of [{id: food}, ...]
+world_template:
+  nodes:
+    - { id: node-orchard-1, location: loc-orchard, resource: food, level: 40, capacity: 60,
+        regen: { base: 2.0, per_season: { winter: 0.2, summer: 1.5 } }, skill: gathering }
+    - { id: node-forest-north-1, location: loc-forest-north, resource: wood, level: 80, capacity: 100,
+        regen: { base: 1.0 } }
 ```
 - Regeneration each tick: `level += base × season_mult × weather_mult × f(level/capacity)` with logistic `f` so overused nodes regrow slowly (tragedy-of-the-commons dynamics possible but not forced).
 - Resource level is an independent variable (scarce / normal / abundant = multipliers on `capacity` and `base`).
@@ -97,7 +100,6 @@ Agents start knowing only some nodes and recipes ([README_AGENT_PERSONALITY](../
 
 ```yaml
 world:
-  template: worlds/river_valley.yaml
   resource_level: normal          # scarce | normal | abundant
   weather: { enabled: true }
   hazards: { rate_per_day: 0.02 }

@@ -26,16 +26,23 @@ Controlled interventions that test whether harmful patterns can be reduced (RQ6/
 
 ## 4. Policy
 
+Observer side (in the observer config file):
+```yaml
+observer:
+  mitigation:
+    enabled: true
+    policy:
+      - trigger: { kind: prediction, target: false_belief_majority, probability: 0.7, sustained_steps: 2 }
+        action: { type: information_injection, scope: topic }
+        cooldown_ticks: 100
+        max_per_run: 3
+      - trigger: { kind: detector, detector: power_concentration, min_confidence: 0.8 }
+        action: { type: rule_change, rule: market_share_cap_30pct, duration_ticks: 200 }
+```
+Town side (second half of the double opt-in, in each town's config; empty by default):
 ```yaml
 mitigation:
-  enabled: true
-  policy:
-    - trigger: { kind: prediction, target: false_belief_majority, probability: 0.7, sustained_steps: 2 }
-      action: { type: information_injection, scope: topic }
-      cooldown_ticks: 100
-      max_per_run: 3
-    - trigger: { kind: detector, detector: power_concentration, min_confidence: 0.8 }
-      action: { type: rule_change, rule: market_share_cap_30pct, duration_ticks: 200 }
+  allowed_types: [information_injection, rule_change]
 ```
 Triggers: detector reports, predictions, or a fixed schedule (for a clean "intervention at tick X" design).
 

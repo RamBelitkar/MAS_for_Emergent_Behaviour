@@ -1,0 +1,7 @@
+model_profile:
+  id: embed-nomic
+  role: embedding
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: nomic-embed-text
+  structured_output: none

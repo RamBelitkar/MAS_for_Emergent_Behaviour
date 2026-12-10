@@ -1,0 +1,7 @@
+# In-process stand-in used with mock agents and in tests (README_AGENT_MODEL_ROUTING §4).
+model_profile:
+  id: mock
+  role: decision
+  provider: mock
+  model: mock-v1
+  max_concurrency: 64

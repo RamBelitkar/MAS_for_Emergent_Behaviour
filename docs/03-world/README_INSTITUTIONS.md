@@ -42,7 +42,7 @@ The world provides **generic building blocks**; agents choose what to build. No 
 |---|---|---|
 | `institution.propose` | any agent | creates a proposal with name, purpose, charter; invites co-founders |
 | `institution.found` | proposer, after ≥ `min_founders` accept | institution becomes active |
-| `institution.join` / `leave` / `invite` / `expel` | per charter | membership change |
+| `institution.join` / `institution.leave` / `institution.invite` / `institution.expel` | per charter | membership change |
 | `institution.contribute` | member | moves items to treasury |
 | `institution.spend` | office holder with permission / per decision rule | moves treasury items |
 | `institution.amend` | per decision rule (uses governance proposals) | charter change |

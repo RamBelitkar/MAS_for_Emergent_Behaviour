@@ -1,0 +1,38 @@
+# Map template (README_WORLD_SIMULATION §2, §5). All towns use the same template unless the map is a variable.
+world_template:
+  id: river_valley
+  locations:
+    - { id: loc-square,       kind: public }
+    - { id: loc-market,       kind: market }
+    - { id: loc-orchard,      kind: resource_area }
+    - { id: loc-forest-north, kind: resource_area }
+    - { id: loc-quarry,       kind: resource_area }
+    - { id: loc-homes-east,   kind: residential }
+    - { id: loc-workshops,    kind: workshop_area }
+    - { id: loc-gate,         kind: gate }
+  edges:
+    - [loc-square, loc-market, 1]
+    - [loc-square, loc-orchard, 3]
+    - [loc-square, loc-forest-north, 4]
+    - [loc-forest-north, loc-quarry, 2]
+    - [loc-square, loc-homes-east, 1]
+    - [loc-square, loc-workshops, 1]
+    - [loc-square, loc-gate, 2]
+  layout:
+    loc-square: [0, 0]
+    loc-market: [1, 0]
+    loc-orchard: [-2, 1]
+    loc-forest-north: [0, 3]
+    loc-quarry: [1.5, 4]
+    loc-homes-east: [2, -1]
+    loc-workshops: [-1, -1]
+    loc-gate: [-2, -2]
+  nodes:
+    - { id: node-orchard-1, location: loc-orchard, resource: food, level: 40, capacity: 60,
+        regen: { base: 2.0, per_season: { winter: 0.2, summer: 1.5 } }, skill: gathering }
+    - { id: node-forest-north-1, location: loc-forest-north, resource: wood, level: 80, capacity: 100,
+        regen: { base: 1.0 }, skill: gathering }
+    - { id: node-herbs-1, location: loc-forest-north, resource: herbs, level: 20, capacity: 30,
+        regen: { base: 0.5, per_season: { winter: 0.1 } }, skill: herbalism }
+    - { id: node-quarry-1, location: loc-quarry, resource: stone, level: 60, capacity: 60,
+        regen: { base: 0.2 }, skill: gathering }

@@ -1,6 +1,6 @@
 # Event Protocol
 
-**Status:** Design
+**Status:** In progress — envelope, catalogue, validation and upgraders implemented in `mas/contracts/events/` (M1); emitting and storing events comes in M2.
 
 ## 1. Purpose and scope
 
@@ -18,6 +18,7 @@ It extends §5 of [README_ARCHITECTURE_ELECTRON](../01-project/README_ARCHITECTU
 
 ## 3. Envelope
 
+<!-- contract: EventEnvelope -->
 ```json
 {
   "event_id": "evt-01JF3ZQ8K7M2X9V4T6B1N0C5RD",
@@ -65,7 +66,7 @@ It extends §5 of [README_ARCHITECTURE_ELECTRON](../01-project/README_ARCHITECTU
 
 `<domain>.<subject>_<verb in past tense>` — all lowercase, snake_case after the dot.
 
-Domains: `run`, `town`, `world`, `agent`, `memory`, `communication`, `relationship`, `economy`, `trade`, `institution`, `governance`, `network`, `model`, `observer`, `mitigation`.
+Domains: `run`, `town`, `world`, `agent`, `memory`, `communication`, `commitment`, `relationship`, `economy`, `trade`, `institution`, `governance`, `network`, `sync`, `model`, `observer`, `mitigation`.
 
 The names in the two original documents map to this scheme as follows:
 
@@ -82,88 +83,135 @@ The names in the two original documents map to this scheme as follows:
 
 ## 5. Event catalogue
 
-Payload schemas live in `mas/contracts/events/` as pydantic models (one per type). This table is the authoritative list; adding a type means adding a row here and a model there.
+Payload schemas live in `mas/contracts/events/catalogue.py` as pydantic models (one per type, some shared). This section is the authoritative list: adding a type means adding a row here and an entry in `EVENT_TYPES`. A test (`tests/unit/contracts/test_doc_sync.py`) fails if the two lists differ. All types are at schema version 1.
+
+Fields that are already in the envelope are not repeated in payloads: the acting agent is `actor`, the target is `subject`, a multi-step process (one trade, one vote) is `correlation_id`.
 
 ### Run and town
 | Event | Payload (main fields) |
 |---|---|
-| `run.started` | manifest hash, config hashes, code commit |
-| `run.paused` / `run.resumed` / `run.stopped` | reason, actor (operator/system) |
-| `town.started` / `town.stopped` | runtime version, checkpoint id |
-| `town.checkpoint_saved` | checkpoint id, tick, state hash |
+| `run.started` | manifest hash, config hash, code commit, per-file config hashes |
+| `run.paused` / `run.resumed` / `run.stopped` | reason (actor is operator or system) |
+| `town.started` | runtime version, checkpoint resumed from |
+| `town.stopped` | final checkpoint id, reason |
+| `town.checkpoint_saved` | checkpoint id, tick, town sequence, state hash |
 | `town.tick_advanced` | tick, round (emitted every N ticks only, configurable) |
+| `town.stalled` | seconds since last tick, pending tasks (watchdog) |
+| `town.error_logged` | component, error class, message |
 
 ### World
 | Event | Payload |
 |---|---|
-| `world.action_accepted` | proposal id, action type, applied changes |
-| `world.action_partial` | proposal id, requested vs applied |
-| `world.action_rejected` | proposal id, reason code (see [README_WORLD_ENGINE](../03-world/README_WORLD_ENGINE.md)) |
+| `world.action_accepted` | proposal id, action type, applied changes, resolution index |
+| `world.action_partial` | proposal id, requested vs applied, changes, resolution index |
+| `world.action_rejected` | proposal id, reason code (see [README_WORLD_ENGINE](../03-world/README_WORLD_ENGINE.md) §4), explanation |
 | `world.action_failed` | proposal id, environmental cause |
-| `world.resource_changed` | node/inventory id, resource, delta, new value, cause |
-| `world.environment_changed` | variable (weather, season, hazard), old, new |
-| `world.random_event_occurred` | kind (storm, harvest, illness…), affected ids, seed draw |
+| `world.resource_changed` | holder (node/agent/structure/institution/escrow/transit/market), resource, delta, new value, cause |
+| `world.environment_changed` | variable (weather, season, hazard, time of day, road), old, new |
+| `world.random_event_occurred` | kind (storm, harvest, illness…), affected ids, RNG draw, scheduled flag |
 | `world.agent_moved` | agent, from, to, ticks taken |
+| `world.compensation_applied` | compensated event ids, reason, changes (§7 of the World Engine doc) |
+| `world.structure_built` / `world.structure_damaged` / `world.structure_repaired` | structure id, type, location, durability |
 
 ### Agent
 | Event | Payload |
 |---|---|
-| `agent.spawned` / `agent.removed` | identity, traits hash, role ids / reason |
-| `agent.observation_received` | observation hash, counts (not the full packet unless `log_observations: full`) |
-| `agent.decision_proposed` | proposal (action, target, parameters), `intent_summary`, model profile, latency |
-| `agent.decision_invalid` | validation error, retry number, raw output hash |
-| `agent.state_updated` | changed fields (beliefs/goals/relationship assessments), as diffs |
-| `agent.goal_created` / `agent.goal_completed` / `agent.goal_abandoned` | goal id, description, priority |
-| `agent.belief_updated` | belief id, proposition, confidence old → new, evidence refs |
+| `agent.spawned` | identity (incl. role ids, model profile), traits hash |
+| `agent.removed` | reason |
+| `agent.observation_received` | observation hash, counts (full packet only if `log_observations: full`) |
+| `agent.decision_proposed` | proposal (action, target, parameters, intent summary, ticks), model profile, prompt template version, latency |
+| `agent.decision_invalid` | validation error, attempt number, raw output hash |
+| `agent.decision_deferred` | number of deferrals, model profile (GPU queue full) |
+| `agent.decision_lost` | reason (e.g. crash mid-tick), tick the decision started |
+| `agent.state_updated` | changed fields (plan, working memory) as diffs |
+| `agent.goal_created` / `agent.goal_completed` / `agent.goal_abandoned` | goal id, description, priority, reason |
+| `agent.belief_updated` | belief id, proposition, confidence old → new, evidence refs, retracted flag |
 | `agent.need_changed` | need, old, new (emitted only on threshold crossing) |
 | `agent.role_changed` | role ids added/removed, how |
+| `agent.status_changed` | old status, new status, reason |
+| `agent.model_changed` | old profile, new profile, reason (operator/experiment only) |
 | `agent.migrated_out` / `agent.migrated_in` | destination/origin town, tx id |
 
 ### Memory
-`memory.created`, `memory.reflected` (summary memory created from others), `memory.forgotten` — memory id, type, importance, source events.
-
-### Communication
 | Event | Payload |
 |---|---|
-| `communication.message_sent` | message id, channel, recipients, text, language, length |
+| `memory.created` | memory id, type, importance, source events |
+| `memory.reflected` | memory id of the reflection, memories it was derived from |
+| `memory.forgotten` | memory id, reason (low score, cap exceeded) |
+| `memory.retrieved` | memory ids retrieved for one decision (observer-only, when the memory setting `log_retrievals` is on) |
+
+### Communication and commitments
+| Event | Payload |
+|---|---|
+| `communication.message_sent` | message id, channel, recipients, text, reply-to |
 | `communication.message_delivered` | message id, recipient, delivery tick |
 | `communication.message_read` | message id, reader (when the message enters the reader's observation) |
+| `communication.message_expired` | message id, recipient (unread past `inbox_ttl_ticks`) |
+| `commitment.made` | commitment id, from, to, description, due tick, terms |
+| `commitment.fulfilled` / `commitment.broken` | commitment id, reason |
 
 ### Relationships
-`relationship.updated` — pair, dimension (trust, familiarity, affinity), old, new, cause events. Emitted by engine rules, not by the LLM directly.
-`relationship.assessment_updated` — the agent's own subjective view, from the LLM.
+| Event | Payload |
+|---|---|
+| `relationship.updated` | pair, dimension, old, new, cause events — objective counters, emitted by engine rules, never by the LLM |
+| `relationship.assessment_updated` | pair, trust, liking, note — the agent's own subjective view, from the LLM |
+| `relationship.acquainted` | pair, how they met |
 
 ### Economy and trade
 | Event | Payload |
 |---|---|
-| `economy.item_produced` / `economy.item_consumed` | agent, recipe, inputs, outputs |
-| `economy.order_placed` / `economy.order_cancelled` / `economy.order_filled` | market id, side, resource, qty, price |
-| `trade.proposal_sent` | tx id, from, to, offered, requested, expiry |
-| `trade.proposal_accepted` / `trade.proposal_rejected` / `trade.proposal_expired` | tx id, by |
-| `trade.committed` / `trade.aborted` | tx id, final transfers / reason |
-| `economy.transfer_made` | from, to, resource, qty (gift, payment, tax) |
-| `economy.theft_attempted` / `economy.theft_succeeded` / `economy.theft_detected` | only if the world config allows theft |
+| `economy.item_produced` / `economy.item_consumed` | agent, recipe, items |
+| `economy.item_spoiled` | holder, resource, quantity |
+| `economy.order_placed` | order id, market, agent, side, resource, qty, price |
+| `economy.order_cancelled` / `economy.order_expired` | order id, remaining qty |
+| `economy.order_filled` | order id, counter order id, qty, price |
+| `economy.transfer_made` | from, to, items, kind (gift, payment, fee, tax, reward, dues, distribution, aid) |
+| `economy.theft_attempted` / `economy.theft_succeeded` / `economy.theft_detected` | thief, victim, items — only if the world config allows theft |
+| `trade.proposal_sent` | offered, requested, expiry tick, cross-town flag, counter-to (tx id = `correlation_id`, proposer = `actor`, recipient = `subject`) |
+| `trade.proposal_accepted` / `trade.proposal_rejected` / `trade.proposal_expired` | reason |
+| `trade.committed` | final transfers, cross-town flag |
+| `trade.aborted` | reason |
 
 ### Institutions and governance
 | Event | Payload |
 |---|---|
-| `institution.proposed` / `institution.founded` / `institution.dissolved` | id, kind, charter, founders |
-| `institution.member_joined` / `institution.member_left` | institution, agent |
-| `governance.proposal_created` | proposal id, kind (rule, office, budget), text, author |
-| `governance.vote_cast` | proposal id, voter, choice (secret ballots record only that a vote was cast; choice is stored observer-only) |
-| `governance.proposal_decided` | result, tally |
-| `governance.office_assigned` / `governance.office_vacated` | office, holder |
-| `governance.rule_enacted` / `governance.rule_repealed` | rule id, machine-readable effect |
+| `institution.proposed` | institution id, name, kind, purpose, scope, charter, invitees |
+| `institution.founded` | institution id, founders |
+| `institution.dissolved` | institution id, reason, distribution of assets |
+| `institution.member_joined` / `institution.member_left` / `institution.member_expelled` | institution, agent |
+| `institution.amended` | institution, new charter, proposal |
+| `institution.contribution_made` / `institution.spending_made` | institution, agent or recipient, items, authorised by |
+| `governance.proposal_created` | proposal id, scope, kind, text, machine-readable effect, voting spec, closing tick |
+| `governance.vote_cast` | proposal id, voter, choice (secret ballots: choice is empty in town-visible copies and stored observer-only) |
+| `governance.proposal_decided` | result (passed, failed, no quorum), tally |
+| `governance.office_assigned` / `governance.office_vacated` | scope, office, holder |
+| `governance.rule_enacted` / `governance.rule_repealed` | rule id, proposal, rule spec, active-from tick |
 | `governance.sanction_applied` | rule id, target, effect |
+| `governance.violation_attempted` | rule id, agent, action type (the engine rejected it with `forbidden_by_rule`) |
 
-### Network
-`network.peer_connected`, `network.peer_disconnected`, `network.message_retried`, `network.duplicate_dropped`, `network.partition_detected`, `network.reconciled`.
+### Network and synchronisation
+| Event | Payload |
+|---|---|
+| `network.peer_connected` / `network.peer_disconnected` | peer town |
+| `network.message_retried` | envelope id, attempt |
+| `network.duplicate_dropped` | idempotency key, sending town |
+| `network.envelope_rejected` | sending town, reason (bad signature, unknown peer, wrong simulation, too old, malformed) |
+| `network.partition_detected` | unreachable towns |
+| `network.reconciled` | peer town, envelopes resent, received |
+| `sync.remote_view_updated` | source town, view (profile, prices, rules, news), as-of tick |
 
 ### Model telemetry (visibility `observer`)
-`model.call_completed` — agent, profile, provider, model name + digest, prompt tokens, completion tokens, latency ms, attempt, success.
+| Event | Payload |
+|---|---|
+| `model.call_completed` | agent, profile, provider, model name + digest, purpose, prompt and completion tokens, latency, queue wait, attempt, success, error class |
+| `model.endpoint_unavailable` | profile, endpoint, error |
 
 ### Observer and mitigation
-`observer.pattern_detected` (stored only in the observer DB, never sent to towns), `mitigation.intervention_applied` (sent to a town only in conditions that allow it).
+| Event | Payload |
+|---|---|
+| `observer.pattern_detected` | pattern id, detector + version, report — stored only in the observer DB, never sent to towns |
+| `observer.prediction_made` | target, scope, probability, horizon, model id, top features — observer-only |
+| `mitigation.intervention_applied` | intervention type, policy rule, trigger, parameters — reaches a town only in conditions that allow it |
 
 ## 6. Versioning
 

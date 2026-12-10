@@ -43,6 +43,7 @@ Steps 2–5 are produced by **one** model call returning one structured response
 ### Step 1 — Perceive (deterministic)
 Input: world state, agent location, agent's pending inbox.
 Output: **observation packet**:
+<!-- contract: ObservationPacket -->
 ```json
 {
   "tick": 412, "time_of_day": "evening", "season": "winter",
@@ -81,6 +82,7 @@ Exactly one of: one action proposal, one message (communication is an action), o
 
 ## 4. Response schema (single-call mode)
 
+<!-- contract: ModelResponse -->
 ```json
 {
   "belief_updates":   [{ "op": "upsert", "proposition": "Tomas sells food fairly", "confidence": 0.7, "evidence_refs": ["msg-01JF3ZQ8K7N2FW9P3GXAQ4HYBR"] }],
@@ -89,7 +91,7 @@ Exactly one of: one action proposal, one message (communication is an action), o
   "plan": { "goal_id": "goal-01JF3ZQ8K7HYBR5JZCS6K0DT7M", "steps": ["buy food at market", "gather wood tomorrow"] },
   "decision": {
     "type": "act",
-    "action": { "action_type": "market.order", "parameters": { "side": "buy", "resource": "food", "qty": 2, "max_price": 3 } },
+    "action": { "action_type": "market.order", "parameters": { "side": "buy", "resource": "food", "qty": 2, "price": 3 } },
     "intent_summary": "Buy food before it runs out."
   },
   "memory_candidates": [{ "summary": "Food prices rose after the new market fee.", "type": "semantic", "importance_hint": 0.6 }]

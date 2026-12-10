@@ -1,0 +1,17 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^(mas|tests)/
+      - id: ruff-format
+        files: ^(mas|tests)/
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: .venv/bin/mypy mas
+        language: system
+        pass_filenames: false
+        files: ^mas/

@@ -21,6 +21,7 @@ Channels can be switched on/off per experiment (communication reach is an indepe
 
 ## 3. Message action
 
+<!-- contract: ActionRequest -->
 ```json
 {
   "action_type": "communication.send",
@@ -75,7 +76,9 @@ Every message is stored in full (text is observable behaviour). The observer bui
 communication:
   channels: [direct, local, group, town_board, cross_town_direct]
   max_chars: 400
+  max_recipients: 5               # direct messages only
   rate_per_agent: { count: 3, per_ticks: 10 }
+  board_posts_per_day: 1
   courier_delay: 2
   cross_town_delay: 5
   inbox_ttl_ticks: 100

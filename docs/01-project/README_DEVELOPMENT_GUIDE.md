@@ -1,6 +1,6 @@
 # Development Guide
 
-**Status:** Design
+**Status:** In progress (setup and checks implemented in M1)
 
 ## 1. Purpose and scope
 
@@ -23,11 +23,22 @@ prototype/             first prototype — reference only, not modified
 ## 3. Setup
 
 ```bash
-uv venv --python 3.11 && uv sync --all-extras
-pre-commit install
-cd apps/desktop && npm ci
-python -m mas.dev up --towns 1 --agents mock      # quick check
+python3.11 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+.venv/bin/pre-commit install
+scripts/check.sh                                   # ruff, mypy, pytest, schema export, config check
 ```
+
+Useful commands (available from M1):
+
+```bash
+.venv/bin/python -m mas.config check configs/experiments/dev-smoke.yaml      # validate + society checks
+.venv/bin/python -m mas.config resolve configs/towns/town-a.yaml             # merged config + hash
+.venv/bin/python -m mas.config diff configs/experiments/dev-smoke.yaml isolated connected
+.venv/bin/python -m mas.contracts export-schema --out build/json-schema      # JSON Schema for the UI
+```
+
+Later milestones add `cd apps/desktop && npm ci` (M5) and `python -m mas.dev up --towns 1 --agents mock` (M2). `uv` may be used instead of pip; the project only needs Python 3.11+.
 
 ## 4. Workflow
 

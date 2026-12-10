@@ -44,7 +44,9 @@ Each agent gets a short generated background (age band, previous occupation, one
 
 ```yaml
 population:
-  traits: { <trait>: { dist: normal|uniform|beta|fixed, ... } }
+  traits:                       # per trait: normal | uniform | beta | fixed
+    openness: { dist: normal, mean: 0.5, sd: 0.15, clip: [0, 1] }
+    risk_tolerance: { dist: uniform, low: 0.1, high: 0.9 }
   values: { pool: pools/values.txt, per_agent: [1, 3] }
   ambition: { pool: pools/ambitions.txt, probability: 0.6 }
   knowledge:

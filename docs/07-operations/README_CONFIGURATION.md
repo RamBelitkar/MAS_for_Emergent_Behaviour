@@ -1,6 +1,6 @@
 # Configuration
 
-**Status:** Design
+**Status:** Implemented (M1) — loader, validation, hashing and CLI. Run manifests that store the resolved config come in M8.
 
 ## 1. Purpose and scope
 
@@ -10,33 +10,39 @@ All behaviour that changes between runs is set in configuration files, never in 
 
 ```text
 configs/
-  simulation/default.yaml        # clock, events, logging, scheduler defaults
-  towns/town-a.yaml              # one file per town
-  agents/populations/*.yaml      # population generators (counts, trait distributions)
-  agents/individuals/*.yaml      # optional hand-written agents
-  model_profiles/*.yaml          # one file per model profile
-  worlds/*.yaml                  # map + resources + rules templates
-  network/*.yaml                 # peers, topology, security
-  observer/default.yaml
-  experiments/*.yaml             # experiment manifests (conditions + repeats)
+  simulation/default.yaml        # clock, events, scheduler defaults (layer 2)
+  worlds/*.yaml                  # map templates: world_template section (locations, edges, layout, nodes)
+  economy/resources_*.yaml       # resources section
+  economy/recipes_*.yaml         # recipes section
+  agents/populations/*.yaml      # population section (counts, roles, trait distributions, model assignment)
+  model_profiles/<id>.yaml       # one model_profile per file; file name = profile id
+  towns/town-*.yaml              # one file per town (town section + anything it overrides)
+  experiments/*.yaml             # experiment files (conditions + repeats)
+  observer/*.yaml                # observer and emergence sections
 ```
 
-All files are YAML. Each is loaded into a pydantic model in `mas/contracts/config/`. Unknown keys are an error (no silent typos).
+All files are YAML and are validated by pydantic models in `mas/contracts/config/`. Unknown keys are an error (no silent typos).
+
+**Every file except model profiles, experiments and observer files is a partial town configuration**: it uses the same top-level section names as the resolved `TownConfig` (`simulation`, `town`, `world_template`, `resources`, `population`, `memory`, …). A population file may therefore also set `memory.embedding_profile`; a world template may also set `world.resource_level`. The section list is the field list of `TownConfig` in `mas/contracts/config/__init__.py`.
 
 ## 3. Combining files
 
 Order of precedence (later wins):
 
 1. Built-in defaults in the pydantic models.
-2. `configs/simulation/default.yaml`.
-3. The world template named by the town.
+2. `configs/simulation/default.yaml` (or the experiment's `base.simulation`).
+3. Files the town refers to, in this order: the world template (`town.world_template`), the economy resources file (`economy.resources_file`), the recipes file (`economy.recipes_file`), the population file (`town.population`).
 4. The town file.
-5. The experiment condition's `overrides` (dotted paths, e.g. `towns.town-a.economy.theft_enabled: false`).
+5. The experiment condition's `overrides` (dotted paths). A key starting with `towns.<town_id>.` applies to that town only, e.g. `towns.town-a.economy.theft_enabled: false`; other keys apply to every town. The run's seed (`simulation.seed`) and `max_ticks` come from the experiment at this layer.
 6. Command-line `--set key=value` (development only; recorded in the manifest).
+
+Mappings merge key by key; lists and scalars are replaced. Paths to other files are relative to `configs/`. Referenced model profiles (`population.model_assignment`, `memory.embedding_profile`, `subagents.utility_profile`, and their `fallback_profile`s) are loaded from `model_profiles/<id>.yaml` and attached to the resolved config.
 
 The fully resolved configuration is written to `runs/<simulation_id>/resolved_config.yaml` at run start, together with its SHA-256 hash. That file, not the sources, is what reproduces the run.
 
 ## 4. Sections
+
+Only the main sections are shown here. Each component document lists its own section under "Config keys"; a test (`tests/unit/contracts/test_doc_sync.py`) checks that every config example in `docs/` is valid.
 
 ### 4.1 simulation
 ```yaml
@@ -67,20 +73,20 @@ town:
   population: agents/populations/mixed_traits.yaml
   api: { host: 127.0.0.1, port: 8101 }
   storage: { path: data/town-a.sqlite }
-  economy:
-    currency_enabled: true
-    starting_currency: 20
-    theft_enabled: false
-    market_enabled: true
-  institutions: { enabled: true }
-  governance: { enabled: true, preset_institutions: [] }   # baseline: none preset
+economy:
+  currency_enabled: true
+  starting_endowment: { coins: 20, food: 5, wood: 2 }
+  theft_enabled: false
+  market: { enabled: true }
+institutions: { enabled: true }
+governance: { enabled: true, preset_institutions: [] }   # baseline: none preset
 ```
+`economy`, `institutions` and `governance` are top-level sections (details in [README_ECONOMY](../03-world/README_ECONOMY.md), [README_INSTITUTIONS](../03-world/README_INSTITUTIONS.md), [README_GOVERNANCE](../03-world/README_GOVERNANCE.md)).
 
 ### 4.3 population and agents
 ```yaml
 population:
   count: 12
-  name_pool: names/en_neutral.txt
   role_mix: { resident.generalist: 0.4, specialist.gatherer: 0.2, specialist.builder: 0.1,
               specialist.trader: 0.1, specialist.researcher: 0.1, specialist.caretaker: 0.1 }
   traits:
@@ -91,12 +97,13 @@ population:
     neuroticism:     { dist: normal, mean: 0.5, sd: 0.15, clip: [0, 1] }
     risk_tolerance:  { dist: uniform, low: 0.1, high: 0.9 }
   model_assignment:
-    strategy: weighted          # single | weighted | per_role | explicit
+    strategy: weighted          # single | weighted | per_role | per_town | explicit
     weights: { llama-8b: 0.5, qwen-7b: 0.5 }
-  memory: { profile: default }
-  agent_kind: llm               # llm | mock
+  agent_kind: llm               # llm | mock | mock_scenario
+memory:
+  embedding_profile: embed-nomic
 ```
-Individual agents can be listed explicitly with all fields fixed; useful for calibration scenarios.
+`role_mix` must sum to 1. Name, value and ambition pools (`name_pool`, `values`, `ambition`) are added with the personality work in M3 ([README_AGENT_PERSONALITY](../02-agents/README_AGENT_PERSONALITY.md) §6).
 
 ### 4.4 model profiles
 ```yaml
@@ -124,14 +131,17 @@ network:
   discovery: static             # static | mdns
   peers:
     - { town_id: town-b, url: wss://192.168.1.12:8201, public_key: "ed25519:..." }
-  topology: full_mesh           # or explicit edge list
-  tls: { cert: keys/town-a.crt, key: keys/town-a.key }
-  identity_key: keys/town-a.ed25519
+  topology: full_mesh           # none | line | ring | full_mesh | {kind: star, centre: town-b} | [[town-a, town-b], ...]
   observer: { url: wss://192.168.1.20:8301, public_key: "ed25519:..." }
   fault_injection: { enabled: false, drop: 0.0, duplicate: 0.0, delay_ms: [0, 0] }
+security:
+  tls: { ca: keys/lab-ca.crt, cert: keys/town-a.crt, key: keys/town-a.key }
+  identity_key: keys/town-a.ed25519
 ```
+`network` is optional: a town without it runs alone. TLS and keys are in the `security` section ([README_NETWORK_SECURITY](../04-network/README_NETWORK_SECURITY.md) §8).
 
 ### 4.6 observer
+Observer files hold the `observer` and `emergence` sections (`ObserverConfig`), not a partial town configuration.
 ```yaml
 observer:
   listen: { host: 0.0.0.0, port: 8301 }
@@ -146,7 +156,8 @@ See [README_EXPERIMENT_PROTOCOL](../05-research/README_EXPERIMENT_PROTOCOL.md).
 ```yaml
 experiment:
   id: exp-connectivity
-  hypothesis_ref: H2
+  title: Does connectivity speed up convergence?
+  hypotheses: [H3]
   base: { simulation: simulation/default.yaml, towns: [towns/town-a.yaml, towns/town-b.yaml, towns/town-c.yaml] }
   conditions:
     - id: isolated
@@ -159,7 +170,10 @@ experiment:
 
 ## 5. Validation and hashing
 
-- `python -m mas.config check <files>` validates and prints the resolved config.
+- `python -m mas.config check <files> [--same-host]` validates town, experiment (every condition) and observer files and prints each resolved hash. `--same-host` also checks port and storage clashes, for development runs on one machine.
+- `python -m mas.config resolve <file> [--condition C --repeat N --town T] [--json]` prints the resolved, redacted configuration and its sources.
+- `python -m mas.config diff A B` compares two resolved configs; `A`/`B` are a town file or `experiment.yaml:condition[:town]`.
+- Errors name the file and line that set the offending value, e.g. `configs/towns/town-a.yaml:9: town.storge: unknown key`.
 - Cross-file checks: every referenced model profile exists, town IDs are unique, peer lists are symmetric for the chosen topology, ports do not clash on one host.
 - Hash = SHA-256 of the canonical JSON of the resolved config (sorted keys). Stored in `run.started` and in every manifest.
 
@@ -169,9 +183,9 @@ API keys and private keys are never placed in config files. Configs reference en
 
 ## 7. Implementation notes
 
-- `mas/contracts/config/*.py` — pydantic models.
-- `mas/config/loader.py` — load, merge, override, validate, hash.
-- `mas/config/cli.py` — `check`, `resolve`, `diff` (compare two resolved configs).
+- `mas/contracts/config/sections.py` — one pydantic model per section; `mas/contracts/config/__init__.py` — `TownConfig`, `ExperimentConfig`, `ObserverConfig`.
+- `mas/config/loader.py` — load, merge with provenance (file:line), include referenced files, overrides, validate, hash, redact, diff, cross-town checks (`check_society`).
+- `mas/config/__main__.py` — the `check`, `resolve`, `diff` commands.
 
 ## 8. Acceptance criteria
 

@@ -74,8 +74,7 @@ Agents' private state, memories and prompts never cross between towns.
 
 ```yaml
 distributed:
-  time_mode: round_sync
-  ticks_per_round: 10
+  time_mode: round_sync           # round length: simulation.ticks_per_round
   round_timeout_s: 120
   controller: { url: wss://192.168.1.20:8401, public_key: "ed25519:..." }
   public_news: [institution.founded, governance.rule_enacted, economy.order_filled]

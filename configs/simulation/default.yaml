@@ -1,0 +1,20 @@
+# Run-wide defaults (README_CONFIGURATION §4.1). Layer 2 of the precedence order.
+simulation:
+  ticks_per_day: 24
+  days_per_season: 10
+  ticks_per_round: 10
+  max_ticks: 2000
+  checkpoint_every_ticks: 50
+  seed: 12345
+events:
+  tick_event_every: 10
+  log_observations: summary
+  store_prompts: false
+scheduler:
+  default_decision_interval: 6
+  jitter: 2
+  urgent_need_threshold: 0.8
+  max_concurrent_decisions: 8
+clock:
+  mode: free_running
+  tick_ms: 500

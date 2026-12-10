@@ -38,6 +38,7 @@ Derived objective scores (used by mock agents and observer, never forced on LLM 
 ## 4. Subjective assessment
 
 From `relationship_assessments` in the agent's response ([README_AGENT_LIFECYCLE](../02-agents/README_AGENT_LIFECYCLE.md)):
+<!-- contract: RelationshipAssessment -->
 ```json
 { "agent_id": "agent-town-a-006", "trust": 0.6, "liking": 0.4, "note": "fair but raises prices" }
 ```
@@ -76,8 +77,8 @@ relationships:
   familiarity_tau: 10
   max_change_per_cycle: 0.3
   show_objective_record: summary    # none | summary | full
-  initial_acquaintances: { mean: 2 }
 ```
+How many agents each agent knows at the start is set per population (`population.knowledge.initial_acquaintances`, see [README_AGENT_PERSONALITY](../02-agents/README_AGENT_PERSONALITY.md) §6).
 `show_objective_record` is an experimental variable: how much do agents rely on their own impression vs recorded history?
 
 ## 9. Events

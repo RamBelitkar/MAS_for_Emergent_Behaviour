@@ -19,6 +19,7 @@ How agents remember: what is stored, how it is scored, how relevant memories are
 
 ## 3. Memory record
 
+<!-- contract: MemoryRecord -->
 ```json
 {
   "memory_id": "mem-01JF3ZQ8K7R5JZCS6K0DT7M1EV",

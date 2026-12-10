@@ -83,25 +83,33 @@ At run start the router records for each profile: provider, model name, **digest
 
 ## 10. Config
 
+One profile per file, `configs/model_profiles/<id>.yaml`; a town or population refers to profiles by `id`.
+
 ```yaml
-model_profiles:
-  - id: llama-8b
-    role: decision
-    provider: ollama
-    endpoint: http://127.0.0.1:11434
-    model: llama3.1:8b-instruct-q5_K_M
-    temperature: 0.7
-    max_output_tokens: 600
-    context_window: 8192
-    timeout_s: 60
-    retries: 2
-    max_concurrency: 4
-    fallback_profile: null
-  - id: embed-nomic
-    role: embedding
-    provider: ollama
-    endpoint: http://127.0.0.1:11434
-    model: nomic-embed-text
+# configs/model_profiles/llama-8b.yaml
+model_profile:
+  id: llama-8b
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: llama3.1:8b-instruct-q5_K_M
+  temperature: 0.7
+  max_output_tokens: 600
+  context_window: 8192
+  timeout_s: 60
+  retries: 2
+  max_concurrency: 4
+  fallback_profile: null
+```
+
+```yaml
+# configs/model_profiles/embed-nomic.yaml
+model_profile:
+  id: embed-nomic
+  role: embedding
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: nomic-embed-text
 ```
 
 ## 11. Implementation notes
