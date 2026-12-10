@@ -1,0 +1,104 @@
+# Governance
+
+**Status:** Design
+
+## 1. Purpose and scope
+
+The mechanics for collective decisions: proposals, voting, offices and leadership, authority checks, and how rules and institutions change. Governance is available to agents as a set of tools; it is not imposed. Who leads, which rules exist and whether anyone governs at all are observed outcomes.
+
+## 2. Scopes
+
+A governance process always has a scope:
+- **institution** — members of one institution decide on its charter, spending, offices, rules.
+- **town** — exists only once a town-scope institution has been founded ([README_INSTITUTIONS](README_INSTITUTIONS.md) §5). Its decisions bind all residents.
+
+Without a town-scope institution there is no town-wide authority; agents can only act individually or through voluntary groups.
+
+## 3. Proposals
+
+```jsonc
+{
+  "proposal_id": "gprop-…",
+  "scope": { "kind": "institution", "id": "inst-…" },
+  "author": "agent-town-a-009",
+  "kind": "rule" | "amend_charter" | "assign_office" | "remove_office_holder" | "spend" | "dissolve" | "admit_member",
+  "text": "Charge 1 coin per market sale to fund road repair.",
+  "effect": { "rule": { "applies_to": {...}, "effect": { "kind": "fee", ... } } },
+  "voting": { "method": "majority", "quorum": 0.5, "closes_at_tick": 340, "ballot": "open" | "secret" },
+  "status": "open"
+}
+```
+`text` is the agents' language; `effect` is the machine-readable change from the allowed kinds ([README_WORLD_ENGINE](README_WORLD_ENGINE.md) §6). The engine checks that `effect` is valid before the proposal opens.
+
+## 4. Voting methods
+
+| Method | Rule |
+|---|---|
+| `majority` | yes > no among votes cast, and turnout ≥ quorum |
+| `supermajority` | yes ≥ 2/3 |
+| `consensus` | no "no" votes, turnout ≥ quorum |
+| `office_holder` | the holder of a named office decides |
+| `founder` | founders decide |
+
+Which methods an institution uses is in its charter (chosen by founders). Eligible voters: members at proposal creation. Agents learn of open proposals through the board/group channel and get an early decision opportunity (`wake_on: governance.proposal_created`).
+
+**Ballots.** `open`: votes are public events visible to members. `secret`: other agents see only the tally; individual choices are stored observer-only for research (see open question in [README_EVENT_PROTOCOL](../04-network/README_EVENT_PROTOCOL.md)).
+
+## 5. Offices and leadership
+
+- Offices are defined in charters with permissions (e.g. `treasury.transfer`, `rule.enforce_exemption`, `proposal.fast_track`) and terms (`term_ticks`).
+- Assigned by a governance proposal (`assign_office`) — i.e. an election — or by founder rule.
+- Term expiry emits `governance.office_vacated`; re-election needs a new proposal.
+- Recall: `remove_office_holder` proposal.
+
+There is no preset leader. **Informal leadership** (being followed without office) is measured through influence ([README_POWER_AND_INFLUENCE](README_POWER_AND_INFLUENCE.md)); comparing formal and informal leaders is an analysis question.
+
+## 6. Authority checks
+
+The engine checks every governance-related action:
+- Is the actor eligible (member, office holder with permission)?
+- Is the proposal open, and has the actor already voted (one vote per agent per proposal; changing vote allowed until close if `allow_revote`)?
+- Does the effect stay within the scope (an institution cannot tax non-members)?
+- Is the effect of an allowed kind?
+
+## 7. Rule lifecycle
+
+`proposal_created → votes → decided(passed|failed) → rule_enacted (active_from = now + delay) → … → rule_repealed`. Rules carry their proposal ID so every rule can be traced to who proposed and who voted for it.
+
+Compliance: rules with `forbid`/`require` are enforced automatically (the engine rejects violating actions with `forbidden_by_rule`). Attempted violations are counted (a measure of legitimacy).
+
+## 8. Measures for research
+
+Number of proposals, pass rate, turnout, time to decide, vote polarisation (bimodality), bloc voting (agents always voting together), office tenure and turnover, concentration of office-holding, rule count and complexity, violations attempted per rule, whether rules favour their authors (author benefit index: change in author's wealth vs. others after enactment).
+
+## 9. Config keys
+
+```yaml
+governance:
+  enabled: true
+  preset_institutions: []          # baseline: none
+  allowed_methods: [majority, supermajority, consensus, office_holder, founder]
+  min_voting_ticks: 12
+  rule_activation_delay: 6
+  allow_revote: false
+  allowed_effect_kinds: [forbid, fee, tax, require, limit, reward]
+  max_open_proposals_per_scope: 5
+```
+
+## 10. Events
+
+`governance.proposal_created`, `governance.vote_cast`, `governance.proposal_decided`, `governance.office_assigned|vacated`, `governance.rule_enacted|repealed`, `governance.sanction_applied`, `governance.violation_attempted`.
+
+## 11. Implementation notes
+
+`mas/world/governance/` — `proposals.py`, `voting.py` (methods as pure functions over ballots), `offices.py`, `authority.py`.
+
+## 12. Acceptance criteria
+
+- Each voting method has unit tests on edge cases (ties, quorum not reached, revotes).
+- A rule passed by an institution is enforced for its members and not for others.
+- Every enacted rule links to its proposal and votes.
+
+## 13. Open questions
+
+- Should agents be able to propose free-form effects that a human reviews (richer laws) in a special condition? Default: no; only allowed effect kinds.

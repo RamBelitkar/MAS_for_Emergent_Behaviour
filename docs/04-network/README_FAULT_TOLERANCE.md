@@ -1,0 +1,82 @@
+# Fault Tolerance
+
+**Status:** Design
+
+## 1. Purpose and scope
+
+What happens when something fails — a network link, a town process, a model server, a disk, the observer — and how the system recovers without corrupting state, losing events or applying anything twice.
+
+## 2. Failure catalogue
+
+| Failure | Detection | Behaviour during | Recovery |
+|---|---|---|---|
+| Message lost | no ack within `ack_timeout` | retry with backoff from outbox | delivered later; idempotent |
+| Duplicate message | `idempotency_key` seen | dropped, re-acked | — |
+| Reordered messages | `link_seq` gap | hold up to `reorder_window`, request resend | processed in order |
+| Peer disconnected | 3 missed heartbeats | town runs on; cross-town actions queue or are rejected with `cross_town_unreachable`; after `road_closed_after` ticks agents see "road closed" | reconnect → sync on connect ([README_STATE_SYNCHRONIZATION](README_STATE_SYNCHRONIZATION.md) §3) |
+| Network partition (several towns) | as above per link | each side continues | pairwise reconciliation; observer marks partition interval |
+| Town process crash | heartbeat loss (peers, controller); OS exit | peers queue | restart with `--resume` from checkpoint; outbox resends; in-flight decisions redone |
+| PC reboot / power loss | same | same | same; SQLite WAL guarantees committed transactions survive |
+| Model server down | router errors | agents `wait`; town clock continues; alert | auto-retry endpoint; decisions resume |
+| Model server slow | latency telemetry | deferrals rise | logged as confound; operator may pause |
+| Disk full | pre-checkpoint check | town pauses itself (`run.paused` reason `disk_full`) | operator frees space, resumes |
+| Observer down | towns' observer stream fails | towns buffer events in `observer_outbox` (bounded by disk) | resend from last acked `town_sequence` |
+| Controller down | lost control channel | towns continue current run; round barrier times out → `independent` until back | reconnect; controller reads towns' status |
+| Clock skew between PCs | — | irrelevant: ordering uses sequence/Lamport, not wall time | — |
+
+## 3. Durable outboxes
+
+Two outboxes per town, both in SQLite, written in the same transaction as the causing event:
+- `outbox` — envelopes to peers.
+- `observer_outbox` — event batches to the observer, tracked by highest acked `town_sequence` (no need to copy events; the stream reads from the `events` table after the acked sequence).
+
+## 4. Idempotency
+
+Every handler that changes state checks and records its key in the same transaction:
+```sql
+INSERT INTO inbox_processed(idempotency_key, processed_tick) VALUES (?, ?)  -- PRIMARY KEY
+-- conflict → duplicate → skip
+```
+Keys: message ID for communication; `(tx_id, step)` for protocols; event ID for observer ingestion.
+
+## 5. Crash consistency inside a town
+
+- A tick's world changes and their events are committed per action transaction; a crash mid-tick leaves earlier actions of that tick applied and later ones not. On resume, unapplied proposals of the crashed tick are discarded and those agents rescheduled (logged `agent.decision_lost`). This is acceptable because outcomes are only visible after commit.
+- RNG state is checkpointed; after resume from a checkpoint the run is still deterministic for mock agents only if the crash happened exactly at a checkpoint — otherwise it is marked `resumed_from_crash` in the manifest.
+
+## 6. Research impact
+
+Every fault is an event, so analyses can exclude affected intervals or test robustness. The observer's run summary lists: disconnection intervals, crash restarts, lost decisions, model outages, lagging rounds. A run with faults above `max_fault_budget` (configurable) is flagged `degraded` and excluded from main analyses unless faults are the condition.
+
+## 7. Config keys
+
+```yaml
+fault_tolerance:
+  ack_timeout_s: 3
+  reorder_window: 50
+  road_closed_after: 20
+  observer_buffer_max_mb: 2048
+  max_fault_budget: { disconnect_ticks: 100, crash_restarts: 1, lost_decisions_pct: 2 }
+```
+
+## 8. Testing
+
+Integration suite `tests/integration/faults/` with the fault-injection layer and process kills:
+- random drop/duplicate/reorder at 0–30%;
+- kill -9 a town at random ticks (10 times per test run);
+- partition one town for 60 ticks;
+- stop model server for 30 ticks;
+- stop observer for 200 ticks.
+Assertions: conservation across towns, exactly-once processing, no gaps in observer `town_sequence`, both sides of every cross-town transaction in the same final state.
+
+## 9. Implementation notes
+
+`mas/net/outbox.py`, `mas/net/inbox.py`, `mas/town/recovery.py`, `mas/observer/ingest.py` (gap detection, resend requests).
+
+## 10. Acceptance criteria
+
+All tests in §8 pass repeatedly (≥ 20 seeded runs) in CI-style local runs.
+
+## 11. Open questions
+
+- Should a crashed town's lost decisions be redone with the same model seed for reproducibility? Proposed: yes where supported.

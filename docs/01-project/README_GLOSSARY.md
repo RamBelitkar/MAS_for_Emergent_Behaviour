@@ -1,0 +1,104 @@
+# Glossary
+
+**Status:** Design
+
+## 1. Purpose and scope
+
+One definition for every term used across the documentation. When another document uses one of these words, it means exactly what is written here. If a document needs a different meaning, it must define a new term rather than reuse one of these.
+
+## 2. Simulation terms
+
+| Term | Definition |
+|---|---|
+| **Society** | The whole simulated world: every town, agent and connection taking part in one run. |
+| **Run** | One execution of the society from an initial configuration until it is stopped. Identified by `simulation_id` (e.g. `society-run-001`). |
+| **Experiment** | A set of runs that compare conditions. Described by an experiment manifest (see [README_EXPERIMENT_PROTOCOL](../05-research/README_EXPERIMENT_PROTOCOL.md)). |
+| **Condition** | One configuration of the independent variables inside an experiment (e.g. "connected towns, mixed models"). |
+| **Town** | A simulated settlement with its own population, map, resources, rules and history. One town runs on one PC. Identified by `town_id` (e.g. `town-a`). |
+| **Town Runtime** | The process on a PC that runs one town: clock, scheduler, World Engine, Agent Runtime, storage, network node. |
+| **World Engine** | The component that validates proposed actions against world state and rules, and applies accepted ones atomically. The only writer of objective world state. |
+| **World state** | Objective facts of a town: locations, inventories, resource nodes, institutions, rules in force. Owned by the World Engine. |
+| **Tick** | The smallest unit of simulation time. All durations are expressed in ticks. |
+| **Round** | A group of ticks after which towns exchange a synchronisation heartbeat (see [README_DISTRIBUTED_ARCHITECTURE](../04-network/README_DISTRIBUTED_ARCHITECTURE.md)). |
+| **Day / season** | In-world calendar units made of ticks, configured per run (e.g. 24 ticks = 1 day). |
+| **Checkpoint** | A saved snapshot of a town's complete state at a tick, from which the town can resume. |
+
+## 3. Agent terms
+
+| Term | Definition |
+|---|---|
+| **Agent** | An autonomous member of a town with a persistent identity, state, memory and relationships. Identified by `agent_id` (e.g. `agent-town-a-014`). The agent is not the model. |
+| **Agent Runtime** | The component that schedules agents' decision cycles, builds their context, calls the model and submits their proposals. |
+| **Decision cycle** | One pass of perceive → update → goals → plan → decide → propose → learn for one agent. |
+| **Observation packet** | The partial view of the world given to an agent at the start of a decision cycle. |
+| **Action proposal** | The structured request an agent returns ("gather 1 wood from node X"). It has no effect until the World Engine accepts it. |
+| **Outcome** | The World Engine's answer to a proposal: `accepted`, `partial`, `rejected`, `failed` or `pending`. |
+| **Belief** | Something the agent thinks is true, with a confidence and source. Subjective, may be wrong. |
+| **Goal** | Something the agent intends to achieve, with priority and status. Created and revised by the agent. |
+| **Need** | A pressure from the agent's body or situation (food, safety, belonging, knowledge), value 0–1, updated by deterministic rules. |
+| **Trait** | A stable personality parameter (e.g. risk tolerance), set at creation, see [README_AGENT_PERSONALITY](../02-agents/README_AGENT_PERSONALITY.md). |
+| **Memory** | A stored record of an experience, fact, or social history. See [README_AGENT_MEMORY](../02-agents/README_AGENT_MEMORY.md). |
+| **Role / capability profile** | A starting set of skills and permitted actions (`role_id`). Not a script. |
+| **Subagent** | An internal helper call (planner, summariser…) made on behalf of one agent. It has no identity of its own. |
+| **Model profile** | A named configuration of a model and its inference settings (`model_profile_id`). |
+| **Mock agent** | A rule-based agent that uses no LLM. Used for tests, calibration and development. |
+
+## 4. Network terms
+
+| Term | Definition |
+|---|---|
+| **Peer** | Another town's network node. |
+| **Envelope** | The signed wrapper around every message sent between towns or to the observer. |
+| **Outbox** | A durable queue of messages waiting to be delivered and acknowledged. |
+| **Idempotency key** | An ID that lets a receiver recognise and ignore a duplicate message. |
+| **Cross-town transaction** | A change that involves two towns (trade, migration), completed by the propose → accept → commit protocol. |
+| **Partition** | A period when some towns cannot reach others. |
+| **Topology** | Which towns are allowed to talk to which. An experimental variable. |
+
+## 5. Research terms
+
+| Term | Definition |
+|---|---|
+| **Event** | An immutable, structured record of something that happened. See [README_EVENT_PROTOCOL](../04-network/README_EVENT_PROTOCOL.md). |
+| **Observer** | The separate PC/process that receives copies of events and analyses them. Passive (read-only) unless an experiment enables mitigation. |
+| **Metric** | A number computed from events over a time window (e.g. Gini coefficient of wealth at tick 500). |
+| **Detector** | A rule or model that looks at metric time series and events and reports a candidate pattern with evidence and confidence. |
+| **Emergent behaviour** | A group-level pattern that (1) is not written into any agent's prompt, rule or role, (2) arises from interactions among agents, and (3) can be measured at the group level but not at the level of a single agent. |
+| **Candidate pattern** | A detector's report. Not proof of emergence until checked against controls. |
+| **Planted pattern** | A pattern deliberately produced by mock agents to test whether a detector can find it. |
+| **Intervention** | A deliberate change made by the mitigation engine during a run. Only allowed in conditions that enable it. |
+| **Baseline** | A condition with no intervention and the passive observer. |
+| **Manifest** | The file that records everything needed to reproduce a run: configs, seeds, model versions, code commit. |
+
+## 6. ID formats
+
+| Entity | Format | Example |
+|---|---|---|
+| Run | `society-run-<nnn>` or `run-<ulid>` | `society-run-001` |
+| Town | `town-<letter or slug>` | `town-a` |
+| Agent | `agent-<town_id>-<nnn>` | `agent-town-a-014` |
+| Event | `evt-<ulid>` | `evt-01JF3Z…` |
+| Message | `msg-<ulid>` | |
+| Proposal / transaction | `prop-<ulid>` / `tx-<ulid>` | |
+| Memory | `mem-<ulid>` | |
+| Goal | `goal-<ulid>` | |
+| Institution | `inst-<town_id>-<ulid>` | |
+| Location | `loc-<slug>` | `loc-district-north` |
+| Resource node | `node-<slug>` | `node-forest-north-02` |
+
+ULIDs are used because they sort by creation time and need no central counter. The agent ID keeps its original town even if the agent migrates; the agent's *current* town is a separate field.
+
+## 7. Core research-safety rules
+
+These rules are repeated in every document they apply to:
+
+1. **Conditions are configured, outcomes are observed.** No prompt, role or rule may name the group outcome being studied (cooperation, conformity, collusion…).
+2. **The LLM never writes world state.** It proposes; the World Engine decides.
+3. **No chain-of-thought is stored.** Only short decision summaries (`intent_summary`) and observable actions.
+4. **The observer is passive in baseline conditions.** Nothing it computes reaches agents.
+
+## 8. Related documents
+
+- [README_ARCHITECTURE](README_ARCHITECTURE.md)
+- [README_ARCHITECTURE_ELECTRON](README_ARCHITECTURE_ELECTRON.md) (original design)
+- [README_AGENT_ROLES_AND_WORKING](../02-agents/README_AGENT_ROLES_AND_WORKING.md) (original agent design)
