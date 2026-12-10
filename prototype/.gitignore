@@ -1,0 +1,9 @@
+# installed packages (reinstall with npm install / pip install -r requirements.txt)
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+
+# game data and generated outputs (regenerate; share databases separately if needed)
+data/
+analysis/out/
