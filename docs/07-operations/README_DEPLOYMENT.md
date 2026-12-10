@@ -1,0 +1,109 @@
+# Deployment
+
+**Status:** Design
+
+## 1. Purpose and scope
+
+How to install and run the system on the lab PCs: town PCs with GPUs, the observer PC, and a single development machine. Hardware and software versions are in [README_SYSTEM_REQUIREMENTS](../01-project/README_SYSTEM_REQUIREMENTS.md).
+
+## 2. Machine roles
+
+| Role | Count | Runs |
+|---|---|---|
+| Town PC | one per town (3 planned) | model server (Ollama or vLLM), node agent, town service, Electron (town mode) |
+| Observer PC | 1 | observer service, run controller / experiment runner, Electron (observer mode); optionally an extra town for tests |
+| Dev machine | any | everything on localhost with mock agents (`mas dev up`) |
+
+## 3. Install (every PC)
+
+```bash
+git clone <repo> mas && cd mas
+# Python
+uv venv --python 3.11 && uv sync            # or: python -m venv .venv && pip install -r requirements.lock
+# Desktop
+cd apps/desktop && npm ci && npm run build && cd ../..
+# Keys (once per machine)
+python -m mas.keys new --id town-a          # town PCs: town-a, town-b, town-c; observer: observer, controller
+```
+Copy public keys to the observer PC; it builds the shared `configs/network/lab.yaml` with all public keys and addresses, then distributes it (git commit or copy).
+
+## 4. Town PC: model server
+
+**Ollama (default)**
+```bash
+# install Ollama; then
+ollama pull qwen2.5:7b-instruct-q5_K_M
+ollama pull llama3.1:8b-instruct-q5_K_M
+ollama pull nomic-embed-text
+# environment (service settings):
+OLLAMA_HOST=127.0.0.1:11434        # localhost only: the town service runs on the same PC
+OLLAMA_NUM_PARALLEL=4
+OLLAMA_MAX_LOADED_MODELS=2
+OLLAMA_KEEP_ALIVE=24h
+```
+If a migrated agent needs a model hosted on another PC, bind to the LAN IP and allow only the other town PCs in the firewall.
+
+**vLLM (optional, higher throughput, Linux)**
+```bash
+vllm serve Qwen/Qwen2.5-7B-Instruct --port 8000 --max-model-len 8192 --gpu-memory-utilization 0.85
+```
+Profile: `provider: openai_compat`, `endpoint: http://127.0.0.1:8000/v1`.
+
+Check: `python -m mas.models check --profile qwen-7b` (latency, structured output, digest).
+
+## 5. Town PC: services
+
+```bash
+python -m mas.node --config configs/node/lab-pc-1.yaml         # node agent; install as a service
+# Manual town start (development / single-town runs):
+python -m mas.town --config configs/towns/town-a.yaml
+# Desktop:
+cd apps/desktop && npm start -- --mode town
+```
+Windows: install node agent with NSSM or Task Scheduler at startup. Linux: systemd unit `mas-node.service` (template in `deploy/systemd/`).
+
+## 6. Observer PC
+
+```bash
+python -m mas.observer --config configs/observer/lab.yaml
+cd apps/desktop && npm start -- --mode observer
+python -m mas.experiments run configs/experiments/exp-connectivity.yaml
+```
+
+## 7. Ports and firewall
+
+| Port | Service | Bind | Allow from |
+|---|---|---|---|
+| 8001 | node agent | LAN | observer PC |
+| 8101 | town local API | 127.0.0.1 | — |
+| 8201 | town P2P | LAN | other town PCs |
+| 8301 | observer ingestion | LAN | town PCs |
+| 8302 | observer API | 127.0.0.1 | — |
+| 8401 | controller | LAN | town PCs |
+| 11434 / 8000 | Ollama / vLLM | 127.0.0.1 (default) | — |
+
+Windows: `New-NetFirewallRule -DisplayName "MAS P2P" -Direction Inbound -Protocol TCP -LocalPort 8201 -RemoteAddress <town IPs> -Action Allow`.
+
+## 8. Pre-run checklist
+
+`python -m mas.experiments preflight configs/experiments/<id>.yaml` checks: all PCs reachable, node agents authenticated, model digests match, GPU free memory, disk space, clocks roughly in sync (for logs only), code commit identical on all PCs.
+
+## 9. Updating
+
+`git pull && uv sync && (cd apps/desktop && npm ci && npm run build)` on every PC; preflight verifies the same commit everywhere. Never update during an experiment.
+
+## 10. Development setup
+
+```bash
+python -m mas.dev up --towns 3 --agents mock --observer     # all on localhost, temp data dir
+python -m mas.dev down
+```
+
+## 11. Acceptance criteria
+
+- Fresh PC to running town in < 30 minutes following this document.
+- Preflight catches a wrong model digest and a missing peer.
+
+## 12. Open questions
+
+- Windows or Linux on town PCs? vLLM needs Linux (or WSL2). Ollama works on both.

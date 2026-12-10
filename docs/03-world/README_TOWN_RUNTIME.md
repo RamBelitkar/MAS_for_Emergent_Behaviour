@@ -1,0 +1,107 @@
+# Town Runtime
+
+**Status:** Design
+
+## 1. Purpose and scope
+
+The Town Runtime is the process that runs one town on one PC: it owns the clock, the tick loop, start/pause/resume/stop, checkpoints and recovery, and it wires together the World Engine, Agent Runtime, storage, network node and local API. It keeps running whether or not anyone is looking at the UI.
+
+## 2. Process
+
+```bash
+python -m mas.town --config configs/towns/town-a.yaml            # headless
+python -m mas.town --config ... --run-id society-run-001 --resume # resume from last checkpoint
+```
+Electron starts the same command as a child process and connects to its local API ([README_ELECTRON_APP](../06-desktop/README_ELECTRON_APP.md)). If Electron quits, the runtime keeps going unless it was started with `--exit-with-parent`.
+
+## 3. Run states
+
+```text
+ created ──start──► running ──pause──► paused ──resume──► running
+                      │                   │
+                      └──────stop─────────┴──► stopping ──► stopped
+                      │
+                      └──fatal error──► failed (last checkpoint kept)
+```
+- **pause**: clock stops; in-flight model calls finish and their proposals are held until resume.
+- **stop**: finish in-flight calls (or cancel after `stop_timeout_s`), resolve held proposals, write a final checkpoint, flush outbox, emit `town.stopped`.
+- Commands come from the local API (operator), from the experiment runner, or from a distributed run controller ([README_DISTRIBUTED_ARCHITECTURE](../04-network/README_DISTRIBUTED_ARCHITECTURE.md)).
+
+## 4. Tick loop
+
+```python
+while state == RUNNING and tick < max_ticks:
+    await sync.wait_for_round_permission(tick)     # only in round-synchronised multi-town runs
+    tick += 1
+    world.advance(tick)                            # deterministic processes, seeded
+    net.deliver_incoming(tick)                     # validated by world engine
+    agents.schedule_and_start(tick)                # async model calls
+    proposals = agents.collect_ready(tick)
+    world.resolve(proposals, tick)                 # seeded random order, atomic
+    if lockstep: await agents.wait_all_started_in(tick)
+    if tick % checkpoint_every == 0: checkpoint()
+    await pace(tick)                               # optional wall-clock pacing
+```
+
+**Pacing.** `clock.tick_ms` sets a minimum wall-clock duration per tick (0 = as fast as possible). In `free_running` mode slow model calls do not hold the clock; in `lockstep` mode they do ([README_AGENT_RUNTIME](../02-agents/README_AGENT_RUNTIME.md) §5).
+
+## 5. Checkpoints and recovery
+
+- A checkpoint is a consistent snapshot of all current-state tables + scheduler + RNG states + outbox, written at the end of a tick inside one SQLite transaction (or with `VACUUM INTO` to a separate file every `snapshot_every` checkpoints).
+- Recovery: load latest checkpoint, verify that `town_sequence` in the checkpoint matches the event log, replay events after it if any (they are already applied state; replay only updates in-memory caches), restore RNG states, re-queue agents that had decisions in flight (their model calls are lost and redone).
+- `town.checkpoint_saved` records the state hash so a restore can be checked.
+
+See [README_BACKUP_AND_RECOVERY](../07-operations/README_BACKUP_AND_RECOVERY.md).
+
+## 6. Local API
+
+FastAPI bound to `127.0.0.1` only.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /status` | run state, tick, agent counts, model health, peers |
+| `POST /control/{start|pause|resume|stop}` | operator commands (logged as `run.*` with actor `operator`) |
+| `GET /agents`, `GET /agents/{id}` | current state for the UI |
+| `GET /world` | map, resources, institutions |
+| `GET /events?after_seq=&types=` | paginated event log |
+| `WS /stream` | live events + periodic state deltas |
+| `GET /metrics/local` | simple town metrics for the town dashboard |
+
+Operator commands that would change world state (e.g. give resources) do not exist in research mode. A `debug` mode allows them, marks the run `tainted: true`, and the observer excludes tainted runs from datasets.
+
+## 7. Health and watchdog
+
+- A watchdog task checks that the tick loop advanced within `watchdog_s`; otherwise logs `town.stalled` with the stack of pending tasks.
+- Model endpoint health is polled every 30 s; status in `/status`.
+- Disk space check before each checkpoint.
+
+## 8. Config keys
+
+```yaml
+clock: { mode: free_running, tick_ms: 500 }
+simulation: { max_ticks: 2000, checkpoint_every_ticks: 50 }
+runtime:
+  stop_timeout_s: 120
+  watchdog_s: 60
+  snapshot_every: 10
+  exit_with_parent: false
+  mode: research                 # research | debug
+```
+
+## 9. Events
+
+`town.started`, `town.stopped`, `run.paused`, `run.resumed`, `town.checkpoint_saved`, `town.tick_advanced`, `town.stalled`, `town.error_logged`.
+
+## 10. Implementation notes
+
+`mas/town/` — `main.py` (CLI), `runtime.py` (`TownRuntime` with state machine), `clock.py`, `checkpoint.py`, `api.py`, `health.py`. Single asyncio event loop; CPU-heavy work (metrics) runs in a thread pool.
+
+## 11. Acceptance criteria
+
+- Kill -9 during a run; restart with `--resume`; the run continues from the last checkpoint with no duplicate or missing `town_sequence` numbers.
+- Pause holds the clock; no world events are produced while paused.
+- Headless run of 1000 ticks with mock agents completes without the UI.
+
+## 12. Open questions
+
+- Should a town keep simulating while it is disconnected from a round-synchronised run, or wait? Default: wait up to `round_timeout`, then continue and mark rounds as `desynced` (see distributed docs).
