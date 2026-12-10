@@ -1,0 +1,9 @@
+# Resources (README_ECONOMY §3).
+resources:
+  - { id: food, edible: true, spoil_per_day: 0.01 }
+  - { id: wood }
+  - { id: stone }
+  - { id: herbs, spoil_per_day: 0.002 }
+  - { id: tools }
+  - { id: medicine }
+  - { id: coins }

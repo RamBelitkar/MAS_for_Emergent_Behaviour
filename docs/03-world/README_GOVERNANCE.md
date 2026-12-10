@@ -44,6 +44,17 @@ Which methods an institution uses is in its charter (chosen by founders). Eligib
 
 **Ballots.** `open`: votes are public events visible to members. `secret`: other agents see only the tally; individual choices are stored observer-only for research (see open question in [README_EVENT_PROTOCOL](../04-network/README_EVENT_PROTOCOL.md)).
 
+## 4a. Actions
+
+Agents take part in governance through two actions (parameter models in `mas/contracts/actions.py`):
+
+| Action | Parameters | Who |
+|---|---|---|
+| `governance.propose` | scope, kind, text, effect, voting spec (§3) | any eligible member of the scope |
+| `governance.vote` | proposal id, choice (`yes` / `no` / `abstain`) | eligible voters while the proposal is open |
+
+Elections, recalls, charter amendments, spending and rule changes are all proposals of the matching `kind`; there are no separate actions for them.
+
 ## 5. Offices and leadership
 
 - Offices are defined in charters with permissions (e.g. `treasury.transfer`, `rule.enforce_exemption`, `proposal.fast_track`) and terms (`term_ticks`).

@@ -1,0 +1,13 @@
+# Observer (README_OBSERVER_SYSTEM §10). Mitigation stays off unless an experiment enables it.
+observer:
+  listen: { host: 0.0.0.0, port: 8301 }
+  api: { host: 127.0.0.1, port: 8302 }
+  storage: { path: data/observer.sqlite, export_dir: datasets/ }
+  metrics_window_ticks: 50
+  metrics_step_ticks: 10
+  verify_state_hashes: true
+  analysis_version: 1
+  detectors: [cooperation, conformity, power_concentration, collusion, diversity_loss, convention]
+  mitigation: { enabled: false }
+emergence:
+  change_detection: { method: bocpd, hazard: 0.01 }

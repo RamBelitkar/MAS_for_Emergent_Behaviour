@@ -62,8 +62,9 @@ Agents in town A see town B only through: messages from B's agents, B's public n
 
 A layer between net node and socket can drop, duplicate, delay and reorder envelopes, or simulate partitions on a schedule:
 ```yaml
-fault_injection: { enabled: true, drop: 0.2, duplicate: 0.1, delay_ms: [0, 2000], reorder: 0.1,
-                   partitions: [{ from_tick: 300, to_tick: 360, towns: [town-c] }] }
+network:
+  fault_injection: { enabled: true, drop: 0.2, duplicate: 0.1, delay_ms: [0, 2000], reorder: 0.1,
+                     partitions: [{ from_tick: 300, to_tick: 360, towns: [town-c] }] }
 ```
 Used in integration tests and, optionally, as an experimental condition ("unreliable roads").
 
@@ -73,7 +74,8 @@ Used in integration tests and, optionally, as an experimental condition ("unreli
 network:
   listen: { host: 0.0.0.0, port: 8201 }
   discovery: static
-  peers: [...]
+  peers:
+    - { town_id: town-b, url: "wss://192.168.1.12:8201", public_key: "ed25519:..." }
   ack_timeout_s: 3
   retry: { base_s: 1, max_s: 60 }
   heartbeat_s: 5

@@ -82,11 +82,21 @@ One definition for every term used across the documentation. When another docume
 | Proposal / transaction | `prop-<ulid>` / `tx-<ulid>` | |
 | Memory | `mem-<ulid>` | |
 | Goal | `goal-<ulid>` | |
-| Institution | `inst-<town_id>-<ulid>` | |
+| Belief | `blf-<ulid>` | |
+| Commitment | `cmt-<ulid>` | |
+| Market order | `ord-<ulid>` | |
+| Structure | `struct-<ulid>` | |
+| Rule | `rule-<ulid>` | |
+| Governance proposal | `gprop-<ulid>` | |
+| Checkpoint | `ckpt-<ulid>` | |
+| Network envelope | `env-<ulid>` | |
+| Detected pattern | `pat-<ulid>` | |
+| Embedding vector | `vec-<ulid>` | |
+| Institution | `inst-<town_id>-<ulid>` | `inst-town-a-01JF3Z…` |
 | Location | `loc-<slug>` | `loc-district-north` |
 | Resource node | `node-<slug>` | `node-forest-north-02` |
 
-ULIDs are used because they sort by creation time and need no central counter. The agent ID keeps its original town even if the agent migrates; the agent's *current* town is a separate field.
+All formats are enforced by `mas/contracts/ids.py`; a ULID is 26 Crockford base-32 characters. ULIDs are used because they sort by creation time and need no central counter. The agent ID keeps its original town even if the agent migrates; the agent's *current* town is a separate field.
 
 ## 7. Core research-safety rules
 

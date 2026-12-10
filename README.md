@@ -34,7 +34,7 @@ Several PCs each run a **town**: its own population of LLM agents, map, resource
 | Part | Status |
 |---|---|
 | Design documents (`docs/`) | Complete (M0). `json` examples are contract examples checked from M1 |
-| New system (`mas/`, `apps/desktop/`) | Not started — M1 (contracts and tooling) is next |
+| New system (`mas/`, `apps/desktop/`) | M1 done: contracts (`mas/contracts`), config loader and CLI (`mas/config`), seeded RNG, tooling (`scripts/check.sh`). M2 (single town, no LLM) is next |
 | [prototype/](prototype/) | Working first version (single-world survival game). Kept unchanged for reference. |
 
 Note: [prototype/MAPPING_TO_ARCHITECTURE.md](prototype/MAPPING_TO_ARCHITECTURE.md) refers to the two original design documents by their old root paths; they now live in `docs/01-project/` and `docs/02-agents/`.

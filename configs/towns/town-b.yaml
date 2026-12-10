@@ -1,0 +1,15 @@
+# Development town b: mock agents on localhost (README_DEPLOYMENT §10).
+# The public keys are placeholders until 'python -m mas.keys' exists (M6).
+town:
+  town_id: town-b
+  display_name: Brookfield
+  world_template: worlds/river_valley.yaml
+  population: agents/populations/mock_baseline.yaml
+  api: { host: 127.0.0.1, port: 8102 }
+  storage: { path: data/town-b.sqlite }
+network:
+  listen: { host: 127.0.0.1, port: 8202 }
+  topology: full_mesh
+  peers:
+    - { town_id: town-a, url: "ws://127.0.0.1:8201", public_key: "ed25519:PLACEHOLDER-town-a" }
+    - { town_id: town-c, url: "ws://127.0.0.1:8203", public_key: "ed25519:PLACEHOLDER-town-c" }

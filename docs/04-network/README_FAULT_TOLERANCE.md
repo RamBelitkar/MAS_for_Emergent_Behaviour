@@ -52,12 +52,10 @@ Every fault is an event, so analyses can exclude affected intervals or test robu
 
 ```yaml
 fault_tolerance:
-  ack_timeout_s: 3
-  reorder_window: 50
-  road_closed_after: 20
   observer_buffer_max_mb: 2048
   max_fault_budget: { disconnect_ticks: 100, crash_restarts: 1, lost_decisions_pct: 2 }
 ```
+Ack timeout, reorder window and `road_closed_after` are link settings in the `network` section ([README_PEER_TO_PEER_NETWORK](README_PEER_TO_PEER_NETWORK.md) §8).
 
 ## 8. Testing
 
