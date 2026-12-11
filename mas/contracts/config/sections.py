@@ -537,9 +537,15 @@ class RelationshipsSection(Contract):
 
 # ---------------------------------------------------------------- models
 class ModelProfile(Contract):
+    """One model on one server (README_AGENT_MODEL_ROUTING §10, README_OPEN_MODELS).
+
+    Only open-weight models served locally (Ollama) or on the lab network (OpenAI-compatible
+    servers such as vLLM or llama.cpp) are supported; there is no paid/hosted provider.
+    """
+
     id: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_.-]*$")]
     role: Literal["decision", "embedding", "utility"] = "decision"
-    provider: Literal["ollama", "openai_compat", "anthropic", "mock"]
+    provider: Literal["ollama", "openai_compat", "mock"]
     endpoint: str | None = None
     model: str
     digest: str | None = None
@@ -549,11 +555,19 @@ class ModelProfile(Contract):
     context_window: PosInt = 8192
     timeout_s: PosInt = 60
     retries: NonNegInt = 2
-    structured_output: Literal["json_schema", "tool", "none"] = "json_schema"
+    structured_output: Literal["json_schema", "none"] = "json_schema"
+    # Reasoning models (Qwen3, DeepSeek-R1) can "think" before answering. "off" asks the
+    # server not to; "on" lets them. The thinking text is always discarded, never stored.
+    thinking: Literal["default", "off", "on"] = "default"
     max_concurrency: PosInt = 4
     endpoint_max_concurrency: PosInt | None = None
     fallback_profile: str | None = None
-    api_key_env: Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*$")] | None = None
+    api_key_env: Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*$")] | None = None  # secured lab servers only
+    # catalogue information (README_OPEN_MODELS); not sent to the server
+    family: str | None = None
+    params_b: float | None = Field(default=None, gt=0)
+    license: str | None = None
+    vram_gb: float | None = Field(default=None, gt=0)  # approximate need at the profile's context window
 
     @model_validator(mode="after")
     def _endpoint_needed(self) -> ModelProfile:

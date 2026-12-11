@@ -1,7 +1,7 @@
 """Trait sensitivity test (README_AGENT_PERSONALITY §7).
 
-python -m mas.agents.sensitivity --profile qwen-3b --repeats 10
-python -m mas.agents.sensitivity --profile qwen-3b --traits risk_tolerance,extraversion --repeats 5
+python -m mas.agents.sensitivity --profile qwen3-4b --repeats 10
+python -m mas.agents.sensitivity --profile gemma3-4b --traits risk_tolerance,extraversion --repeats 5
 
 Agents identical except for one trait (0.1 vs 0.9, all others 0.5) meet the same scripted
 situations. For each trait the table reports the total variation distance (TVD) between the

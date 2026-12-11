@@ -29,7 +29,7 @@ Research claims rely on **statistical** reproducibility with **configuration** r
   "population": { "town-a": "sha256:…" },
   "seeds": { "run": 1003, "derived": "hash(run, town, agent, purpose)" },
   "prompts": { "decision": "v4", "reflection": "v2", "personality": "v1" },
-  "models": [{ "profile": "qwen-7b", "provider": "ollama", "model": "qwen2.5:7b-instruct-q5_K_M",
+  "models": [{ "profile": "qwen3-8b", "provider": "ollama", "model": "qwen3:8b", "thinking": "off",
                "digest": "sha256:…", "server_version": "0.5.x", "temperature": 0.7, "seed_supported": true }],
   "hardware": { "town-a": { "gpu": "RTX 4070 12GB", "driver": "…", "host": "lab-pc-1" } },
   "python": "3.11.9", "packages_lock_hash": "sha256:…",

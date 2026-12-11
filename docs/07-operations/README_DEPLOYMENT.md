@@ -31,26 +31,25 @@ Copy public keys to the observer PC; it builds the shared `configs/network/lab.y
 
 **Ollama (default)**
 ```bash
-# install Ollama; then
-ollama pull qwen2.5:7b-instruct-q5_K_M
-ollama pull llama3.1:8b-instruct-q5_K_M
-ollama pull nomic-embed-text
+# install Ollama; then download through the project script (README_OPEN_MODELS)
+python -m mas.models list                       # what fits this GPU
+python -m mas.models pull --recommended         # or: pull qwen3-8b mistral-7b embed-nomic
 # environment (service settings):
 OLLAMA_HOST=127.0.0.1:11434        # localhost only: the town service runs on the same PC
 OLLAMA_NUM_PARALLEL=4
 OLLAMA_MAX_LOADED_MODELS=2
 OLLAMA_KEEP_ALIVE=24h
 ```
-Smaller GPUs (6–8 GB, e.g. a laptop RTX 3050): use the `qwen-3b` profile (`ollama pull qwen2.5:3b-instruct`, about 2 GB) with `max_concurrency: 2`; `configs/towns/town-a-llm.yaml` runs ten agents on it with the lockstep clock. A 7B Q4 model fits in 6 GB only with a reduced `context_window`.
-If a migrated agent needs a model hosted on another PC, bind to the LAN IP and allow only the other town PCs in the firewall.
+Smaller GPUs (6 GB, e.g. a laptop RTX 3050): use the `qwen3-4b` or `gemma3-4b` profile (`max_concurrency: 2`); `configs/towns/town-a-llm.yaml` runs ten agents on `qwen3-4b` with the lockstep clock. A 7B Q4 model fits in 6 GB only with a reduced `context_window`.
+If a migrated agent needs a model served by another PC, bind to the LAN IP and allow only the other town PCs in the firewall.
 
 **vLLM (optional, higher throughput, Linux)**
 ```bash
-vllm serve Qwen/Qwen2.5-7B-Instruct --port 8000 --max-model-len 8192 --gpu-memory-utilization 0.85
+vllm serve Qwen/Qwen3-8B --port 8000 --max-model-len 8192 --gpu-memory-utilization 0.85
 ```
 Profile: `provider: openai_compat`, `endpoint: http://127.0.0.1:8000/v1`.
 
-Check: `python -m mas.models check --profile qwen-7b` (latency, structured output, digest).
+Check: `python -m mas.models check qwen3-8b embed-nomic` (latency, structured output, digest).
 
 ## 5. Town PC: services
 

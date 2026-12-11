@@ -1,5 +1,6 @@
-# Town a with ten LLM agents on one local GPU (M3 gate). Needs Ollama with
-# qwen2.5:3b-instruct and nomic-embed-text pulled (README_DEPLOYMENT §4).
+# Town a with ten LLM agents on one local GPU (M3 gate). Needs Ollama with the
+# population's model and nomic-embed-text: python -m mas.models pull qwen3-4b embed-nomic
+# (README_OPEN_MODELS).
 # Lockstep: a tick ends when every decision started in it has returned, so a slow GPU
 # slows the clock instead of making agents act less often (README_AGENT_RUNTIME §5).
 town:

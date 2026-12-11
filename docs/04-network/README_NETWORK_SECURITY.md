@@ -48,7 +48,7 @@ Authentication, encryption and trust boundaries for town↔town, town→observer
 
 ## 6. Secrets
 
-- Hosted model API keys only in environment variables on the machine that uses them; never in configs, events or logs (log redaction filter for known key patterns).
+- Keys for a secured lab model server only in environment variables on the machine that uses them; never in configs, events or logs (log redaction filter for known key patterns).
 - Resolved configs and manifests redact secret fields.
 
 ## 7. Data protection

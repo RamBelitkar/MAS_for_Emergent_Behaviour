@@ -1,13 +1,15 @@
-"""M3 gate against a real model server (marker ``llm``; skipped when Ollama is not reachable).
+"""M3 gate against a real open model (marker ``llm``; skipped when Ollama or the model is missing).
 
-Run: .venv/bin/python -m pytest -m llm -s tests/integration/test_llm_live.py
-Needs: ollama serve; ollama pull qwen2.5:3b-instruct; ollama pull nomic-embed-text
+Run:   .venv/bin/python -m pytest -m llm -s tests/integration/test_llm_live.py
+Other: MAS_LIVE_PROFILE=gemma3-4b .venv/bin/python -m pytest -m llm -s tests/integration/test_llm_live.py
+Needs: ollama serve; python -m mas.models pull qwen3-4b embed-nomic
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import os
 import urllib.request
 
 import pytest
@@ -23,7 +25,8 @@ from tests.helpers import CONFIGS
 
 pytestmark = pytest.mark.llm
 TOWN = CONFIGS / "towns" / "town-a-llm.yaml"
-NEEDED = ("qwen2.5:3b-instruct", "nomic-embed-text")
+PROFILE = os.environ.get("MAS_LIVE_PROFILE", "qwen3-4b")
+SETS = {"population.model_assignment.profile": PROFILE}
 
 
 def _ollama_models() -> set[str]:
@@ -32,21 +35,22 @@ def _ollama_models() -> set[str]:
             data = json.load(resp)
     except OSError:
         return set()
-    return {m["name"] for m in data.get("models", [])} | {
-        m["name"].split(":")[0] for m in data.get("models", [])
-    }
+    names = {m["name"] for m in data.get("models", [])}
+    return names | {n.removesuffix(":latest") for n in names}
 
 
 @pytest.fixture(scope="module", autouse=True)
 def _server():
+    cfg = load_town(TOWN, root=CONFIGS, sets=SETS).config
+    needed = [cfg.model_profiles[PROFILE].model, cfg.model_profiles["embed-nomic"].model]
     models = _ollama_models()
-    missing = [m for m in NEEDED if m not in models and m.split(":")[0] not in models]
+    missing = [m for m in needed if m not in models]
     if not models or missing:
         pytest.skip(f"Ollama not reachable or models missing: {missing or 'server down'}")
 
 
 def test_gate_ten_llm_agents_200_ticks(tmp_path):
-    resolved = load_town(TOWN, root=CONFIGS)
+    resolved = load_town(TOWN, root=CONFIGS, sets=SETS)
     rt = TownRuntime.create(resolved, tmp_path / "live.sqlite")
     asyncio.run(rt.run(max_ticks=200, tick_ms=0))
     rt.close()
@@ -57,9 +61,9 @@ def test_gate_ten_llm_agents_200_ticks(tmp_path):
     for env in store.events():
         validate_event(env)
     assert sum(report.decisions.values()) > 0
-    stats = report.profiles["qwen-3b"]
+    stats = report.profiles[PROFILE]
     assert stats.succeeded > 0 and stats.prompt_tokens > 0 and max(stats.latency_ms) > 0
-    assert all(m.get("digest") for m in report.models if m["profile_id"] == "qwen-3b")
+    assert all(m.get("digest") for m in report.models if m["profile_id"] == PROFILE)
     assert verify(store, resolved).ok
     store.close()
 
@@ -72,7 +76,7 @@ def test_traits_measurably_change_choices():
         root=CONFIGS,
         sets={
             "population.agent_kind": "llm",
-            "population.model_assignment": {"strategy": "single", "profile": "qwen-3b"},
+            "population.model_assignment": {"strategy": "single", "profile": PROFILE},
         },
     )
     cfg = resolved.config
@@ -81,7 +85,7 @@ def test_traits_measurably_change_choices():
         router = ModelRouter(cfg.model_profiles)
         try:
             return await run_sensitivity(
-                cfg, router, "qwen-3b", ["risk_tolerance", "extraversion", "agreeableness"], 6
+                cfg, router, PROFILE, ["risk_tolerance", "extraversion", "agreeableness"], 6
             )
         finally:
             await router.aclose()

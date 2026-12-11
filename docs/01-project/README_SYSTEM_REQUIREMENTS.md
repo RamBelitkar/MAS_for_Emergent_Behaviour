@@ -59,7 +59,7 @@ Renderer packages: react, vite, typescript, zustand, zod, chart and graph librar
 
 - All PCs on the same LAN subnet (wired); static IPs or DHCP reservations.
 - Ports from [README_DEPLOYMENT](../07-operations/README_DEPLOYMENT.md) §7 open between the listed machines only.
-- No internet needed during runs (local models). Internet only for installation and optional hosted-model conditions.
+- No internet needed during runs (local models). Internet only for installation and model downloads; all models are open-weight and run locally.
 - Latency between PCs < 5 ms typical; bandwidth needs are small (< 1 Mbit/s per town).
 
 ## 6. LLM requirements
@@ -70,7 +70,7 @@ A model is usable for decisions if, in the `mas.models check` test:
 - context window ≥ 8k tokens,
 - licence allows research use.
 
-Candidate models (instruct versions, quantised): Llama 3.1 8B, Qwen2.5 7B/14B, Mistral 7B / Mistral Nemo 12B, Gemma 2 9B, Phi-4 14B. Embedding: nomic-embed-text or bge-small. Final choice after the M3 load and sensitivity tests.
+Models (open-weight, 4-bit quantised): Qwen3 4B/8B/14B, Gemma 3 4B/12B, DeepSeek-R1 8B/14B, Phi-4 14B, Mistral 7B; embedding nomic-embed-text. Catalogue, VRAM needs and licences: [README_OPEN_MODELS](../02-agents/README_OPEN_MODELS.md). Final choice per experiment after the load and sensitivity tests.
 
 ## 7. Open questions
 

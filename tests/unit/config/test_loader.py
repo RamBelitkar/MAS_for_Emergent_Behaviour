@@ -59,7 +59,7 @@ def test_population_override_switches_to_llm_and_loads_profiles(configs_root):
         root=configs_root,
         sets={"town.population": "agents/populations/mixed_traits.yaml"},
     )
-    assert set(r.config.model_profiles) == {"llama-8b", "qwen-7b", "embed-nomic"}
+    assert set(r.config.model_profiles) == {"qwen3-8b", "mistral-7b", "embed-nomic"}
 
 
 def test_hash_is_stable_and_sensitive(configs_root):

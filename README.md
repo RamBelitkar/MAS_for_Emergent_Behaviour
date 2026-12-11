@@ -61,6 +61,7 @@ Note: [prototype/MAPPING_TO_ARCHITECTURE.md](prototype/MAPPING_TO_ARCHITECTURE.m
 | [README_AGENT_MEMORY](docs/02-agents/README_AGENT_MEMORY.md) | Working, episodic, semantic, social memory; retrieval; reflection |
 | [README_AGENT_COMMUNICATION](docs/02-agents/README_AGENT_COMMUNICATION.md) | Channels, delivery, limits |
 | [README_AGENT_MODEL_ROUTING](docs/02-agents/README_AGENT_MODEL_ROUTING.md) | Model profiles, providers, assignment, GPU queue |
+| [README_OPEN_MODELS](docs/02-agents/README_OPEN_MODELS.md) | Open-weight model catalogue (Qwen3, Gemma 3, DeepSeek-R1, Phi-4, Mistral), GPU fit, setup script |
 | [README_AGENT_SUBAGENTS](docs/02-agents/README_AGENT_SUBAGENTS.md) | Internal specialist calls of one agent |
 
 ### 3. Town and world
@@ -142,7 +143,10 @@ python3.11 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 scripts/check.sh                                                   # lint, types, tests
 # one town, rule-based mock agents (no GPU)
 .venv/bin/python -m mas.town --config configs/towns/town-a.yaml --tick-ms 0 --max-ticks 500
-# one town, ten LLM agents on a local model (Ollama with qwen2.5:3b-instruct and nomic-embed-text)
+# one town, ten LLM agents on a local model (open-weight models via Ollama, see README_OPEN_MODELS)
+.venv/bin/python -m mas.models list                               # catalogue + what fits your GPU
+.venv/bin/python -m mas.models pull qwen3-4b embed-nomic
+.venv/bin/python -m mas.models check qwen3-4b embed-nomic
 .venv/bin/python -m mas.town --config configs/towns/town-a-llm.yaml --max-ticks 200
 .venv/bin/python -m mas.town --config configs/towns/town-a-llm.yaml --report
 ```

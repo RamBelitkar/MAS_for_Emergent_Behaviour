@@ -33,9 +33,9 @@ experiment:
     population_file: populations/pop-12-v1.json     # fixed population reused across conditions
   conditions:
     - id: single
-      overrides: { population.model_assignment: { strategy: single, profile: llama-8b } }
+      overrides: { population.model_assignment: { strategy: single, profile: qwen3-8b } }
     - id: mixed
-      overrides: { population.model_assignment: { strategy: weighted, weights: { llama-8b: 0.5, qwen-7b: 0.5 } } }
+      overrides: { population.model_assignment: { strategy: weighted, weights: { qwen3-8b: 0.5, mistral-7b: 0.5 } } }
   repeats: 6
   seeds: { strategy: sequential, start: 1000 }
   max_ticks: 1500
