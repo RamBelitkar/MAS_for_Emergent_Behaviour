@@ -22,9 +22,9 @@ from mas.contracts.actions import ActionType
 from mas.contracts.agent import KnowledgeView, MemoryRecord, MindState, ObservationPacket, Traits
 from mas.contracts.vocabulary import agent_action_name, to_agent
 
-DECIDE_VERSION = f"decide-2+{PERSONALITY_VERSION}"
+DECIDE_VERSION = f"decide-3+{PERSONALITY_VERSION}"
 REFLECT_VERSION = "reflect-1"
-SUBAGENTS_VERSION = f"subagents-2+{PERSONALITY_VERSION}"
+SUBAGENTS_VERSION = f"subagents-3+{PERSONALITY_VERSION}"
 
 A = ActionType
 ACTION_HELP: dict[ActionType, str] = {
@@ -44,14 +44,18 @@ ACTION_HELP: dict[ActionType, str] = {
     A.MARKET_ORDER: '{"side": "buy" or "sell", "resource", "qty", "price"} - order at the market you are at'
     " (price in coins per unit)",
     A.MARKET_CANCEL: '{"order_id"} - cancel one of your market orders',
-    A.COMMUNICATION_SEND: '{"channel": "direct" | "local" | "group" | "town_board", "recipients": [ids],'
-    ' "text", "reply_to"} - say something (direct needs person ids, group needs group ids you belong to)',
+    A.COMMUNICATION_SEND: '{"channel": "direct" | "local" | "group" | "town_board" | "cross_town_direct" |'
+    ' "cross_town_board", "recipients": [ids], "text", "reply_to"} - say something (direct needs person'
+    " ids, group needs group ids you belong to; cross_town_direct reaches people in another town by id,"
+    " cross_town_board posts on other towns' boards, recipients = town ids or none for every open road)",
     A.COMMITMENT_MAKE: '{"to": person id, "description", "due_tick", "terms"} - make a recorded promise',
     A.COMMITMENT_FULFIL: '{"commitment_id"} - mark a promise you made as kept',
     A.EXPLORE: '{"area": place id} - look around a place for resource spots',
     A.RESEARCH: '{"topic"} - try to work out a new recipe',
     A.STEAL: '{"target": person id, "resource", "qty"} - take something from someone at your place',
     A.WAIT: "{} - do nothing this turn",
+    A.MIGRATE_REQUEST: '{"town_id": town id} - leave this town for good and move to another one, taking'
+    " what you carry",
     # groups: names, kinds, purposes and charters are entirely up to the people who start them
     A.INSTITUTION_PROPOSE: '{"name", "kind", "purpose", "scope": "members" | "town", "charter":'
     ' {"membership": "open" | "invite" | "vote", "decision_rule": "founder" | "majority" |'

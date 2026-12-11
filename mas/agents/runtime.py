@@ -10,6 +10,7 @@ views from the town runtime, output is proposals and events.
 from __future__ import annotations
 
 import asyncio
+import re
 import traceback
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -19,15 +20,28 @@ from pydantic import Field
 
 from mas.agents.llm import AgentContext, CycleResult, LLMAgent
 from mas.agents.memory import Embedder, MemorySystem
-from mas.contracts.agent import KnowledgeView, MemoryRecord, MindState, ObservationPacket, Traits
+from mas.contracts.agent import (
+    AgentBundle,
+    Belief,
+    BeliefUpdate,
+    Goal,
+    KnowledgeView,
+    MemoryRecord,
+    MindState,
+    ObservationPacket,
+    Traits,
+)
 from mas.contracts.base import Contract
 from mas.contracts.config import TownConfig
 from mas.contracts.events.catalogue import DecisionLost, ErrorLogged, ModelProfileDescribed
 from mas.contracts.events.emitted import Emitted, agent_actor, agent_subject
 from mas.contracts.events.envelope import Actor
+from mas.contracts.ids import SIM_EPOCH_MS, new_id
 from mas.models.router import AdapterFactory, ModelRouter
+from mas.rng import make_rng
 
 TOWN = Actor(kind="town")
+_EVIDENCE = re.compile(r"^[a-z]+-[0-9A-Z]{26}$")
 
 
 class AgentRuntimeState(Contract):
@@ -64,7 +78,7 @@ class AgentRuntime:
         self.memory = MemorySystem(
             cfg.memory, Embedder(self.router, cfg.memory.embedding_profile), seed, town_id
         )
-        ctx = AgentContext(cfg, self.router, self.memory, seed, town_id)
+        ctx = self.ctx = AgentContext(cfg, self.router, self.memory, seed, town_id)
         self.agents = {aid: LLMAgent(aid, pid, traits, ctx) for aid, (pid, traits) in sorted(agents.items())}
         for aid in self.agents:
             self.state.minds.setdefault(aid, MindState(agent_id=aid))
@@ -80,6 +94,55 @@ class AgentRuntime:
 
     def take_dirty_memories(self) -> tuple[list[MemoryRecord], list[tuple[str, str, bytes]]]:
         return self.memory.take_dirty()
+
+    # ------------------------------------------------------------------ migration (M6)
+    def export_agent(self, agent_id: str, bundle: AgentBundle) -> AgentBundle:
+        """Add the agent's subjective state to a migration bundle and forget it here."""
+        mind = self.state.minds.pop(agent_id, None)
+        self.agents.pop(agent_id, None)
+        bank = self.memory.banks.pop(agent_id, None)
+        if mind is None:
+            return bundle
+        return bundle.model_copy(
+            update={
+                "beliefs": [
+                    BeliefUpdate(
+                        op="upsert",
+                        proposition=b.proposition,
+                        confidence=b.confidence,
+                        evidence_refs=[r for r in b.evidence_refs if _EVIDENCE.match(r)],
+                    )
+                    for b in mind.beliefs
+                ],
+                "goals": [g.model_dump(mode="json") for g in mind.goals],
+                "assessments": list(mind.assessments.values()),
+                "memories": sorted(bank.active(), key=lambda m: m.memory_id) if bank else [],
+            }
+        )
+
+    def import_agent(self, bundle: AgentBundle, profile_id: str, tick: int) -> None:
+        """Take in an agent that arrived from another town, with its memories, beliefs and goals."""
+        aid = bundle.identity.agent_id
+        rng = make_rng(self.seed, self.town_id, aid, "arrival", tick)
+        mind = MindState(
+            agent_id=aid,
+            beliefs=[
+                Belief(
+                    belief_id=new_id("blf", rng, SIM_EPOCH_MS + tick * 1000),
+                    proposition=b.proposition,
+                    confidence=b.confidence,
+                    evidence_refs=list(b.evidence_refs),
+                    updated_tick=tick,
+                )
+                for b in bundle.beliefs
+                if b.op == "upsert"
+            ],
+            goals=[Goal.model_validate(g) for g in bundle.goals],
+            assessments={a.agent_id: a for a in bundle.assessments},
+        )
+        self.state.minds[aid] = mind
+        self.agents[aid] = LLMAgent(aid, profile_id, bundle.traits, self.ctx)
+        self.memory.adopt([m.model_copy(update={"embedding_ref": None}) for m in bundle.memories])
 
     def recover(self) -> list[Emitted]:
         """After a restart: decisions that were in flight at the crash are lost (README_FAULT_TOLERANCE)."""

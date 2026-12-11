@@ -1,6 +1,6 @@
 # Town Runtime
 
-**Status:** In progress (M2: headless runtime, tick loop, run states, checkpoints, crash recovery, replay check; M3: LLM agents in the tick loop, `--report`; local API in M5, network in M6)
+**Status:** Implemented (M2 headless runtime, checkpoints, recovery, replay; M3 LLM agents; M5 local API and watchdog; M6 network)
 
 ## 1. Purpose and scope
 
@@ -100,6 +100,10 @@ runtime:
 M2: `mas/town/runtime.py` (`TownRuntime`: `create`/`open`, `step`, `run`, `pause`/`resume`/`request_stop`/`stop`, `EventWriter` giving envelopes their sequence, Lamport time and a deterministic `event_id`), `mas/town/replay.py` (replay check), `mas/town/__main__.py` (CLI). The local API (`api.py`), watchdog and health checks arrive with the desktop app (M5). Wall-clock time appears only in `occurred_at` and in latency fields.
 
 M3: with `agent_kind: llm` a tick is `_begin` (advance, schedule, observe, start cycles) → `astep` waits (`lockstep`: for every cycle started; `free_running`: one event-loop turn) → `_finish` (collect finished cycles, resolve, wake, commit). `step()` stays synchronous for mock agents only. The snapshot gains an `agents` part (minds, in-flight start ticks, profile backoff); changed memories are written in the same transaction. `run()` logs `model.profile_described` before the first tick and `astop()` cancels decisions in flight (logged as lost). Replay consumes observations at the tick of their `agent.observation_received` event, so decisions submitted ticks later (free-running) still replay exactly. `python -m mas.town --report` summarises decisions, invalid outputs, model latency/tokens per profile and memory activity from the log.
+
+M5: `mas/town/service.py` (`TownService`: run control, subscribers, watchdog logging `town.stalled`, `--exit-with-parent`), `mas/town/api.py` (FastAPI app: `/status`, `/health`, `POST /control/{start|pause|resume|stop}`, `/agents`, `/agents/{id}`, `/world`, `/events?after_seq&types&limit`, `/metrics/local`, `WS /stream`), `mas/town/views.py` (read-only projections; secret ballots show only the tally). The API binds 127.0.0.1, rejects other hosts (403) and requests without the bearer token (401; the stream takes `?token=` and closes with 4401). All handlers are `async` so they run on the event loop that owns the SQLite connection. `python -m mas.town --serve [--api-port] [--autostart] [--exit-when-stopped]`; uvicorn's signal capture is disabled and SIGINT/SIGTERM stop the run cleanly.
+
+M6: `--network` attaches a `NetNode`. In `_begin`, after the clock advances, envelopes due at this tick are handed to the World Engine (`engine.receive`), and link changes are applied (`engine.set_link`). In the commit, the engine's `outbound` items become signed outbox rows and processed inbound keys become `inbox_processed` rows in the **same transaction** as the tick's events; only then does the node send them and ack the inbound ones. With `sync.mode: round_sync` the town waits at the end of each round for connected peers (`sync.round_lagging` after the timeout); `lockstep_global` needs the run controller (M8) and is refused at start. `python -m mas.dev up --towns 3` starts a local three-town society for development.
 
 ## 11. Acceptance criteria
 

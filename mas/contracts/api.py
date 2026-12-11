@@ -1,6 +1,7 @@
-"""Messages of the town service's local API (README_TOWN_RUNTIME §6).
+"""Messages of the town service's local API (README_TOWN_RUNTIME §6, M5).
 
-Only the shapes the desktop app depends on are fixed here; endpoints are built in M2.
+The desktop app's TypeScript types are generated from these models (JSON Schema export).
+Only local, descriptive state: no observer metrics or detector output (README_TOWN_DASHBOARD §6).
 """
 
 from __future__ import annotations
@@ -33,6 +34,105 @@ class TownStatus(Contract):
     models: dict[str, ModelHealth] = Field(default_factory=dict)
     peers: dict[TownId, Literal["connected", "disconnected", "unknown"]] = Field(default_factory=dict)
     mode: Literal["research", "debug"] = "research"
+    display_name: str | None = None
+    day: NonNegInt | None = None
+    time_of_day: str | None = None
+    season: str | None = None
+    weather: str | None = None
+    max_ticks: NonNegInt | None = None
+    seconds_since_tick: float | None = None
+    outbox: NonNegInt = 0
+    agent_kind: str | None = None
+
+
+class AgentSummary(Contract):
+    agent_id: str
+    name: str
+    role: str
+    status: str
+    location: str
+    activity: str | None = None
+    energy: float
+    health: float
+    needs: dict[str, float]
+    inventory: dict[str, int]
+    model_profile_id: str
+
+
+class AgentDetail(AgentSummary):
+    traits: dict[str, Any] = Field(default_factory=dict)
+    skills: dict[str, float] = Field(default_factory=dict)
+    relationships: list[dict[str, Any]] = Field(default_factory=list)  # top records by interactions
+    recent_outcomes: list[dict[str, Any]] = Field(default_factory=list)
+    recent_decisions: list[dict[str, Any]] = Field(default_factory=list)  # tick, action, intent summary
+    goals: list[str] = Field(default_factory=list)  # LLM agents only
+    plan: list[str] = Field(default_factory=list)
+    beliefs: list[str] = Field(default_factory=list)
+    memories: list[str] = Field(default_factory=list)
+    groups: list[str] = Field(default_factory=list)
+
+
+class LocationView(Contract):
+    location_id: str
+    kind: str
+    x: float
+    y: float
+
+
+class NodeView(Contract):
+    node_id: str
+    location: str
+    resource: str
+    level: NonNegInt
+    capacity: NonNegInt
+
+
+class InstitutionView(Contract):
+    institution_id: str
+    name: str
+    kind: str
+    status: str
+    members: list[str]
+    treasury: dict[str, int]
+    offices: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class WorldView(Contract):
+    tick: NonNegInt
+    locations: list[LocationView]
+    edges: list[tuple[str, str, int]]
+    nodes: list[NodeView]
+    structures: list[dict[str, Any]] = Field(default_factory=list)
+    institutions: list[InstitutionView] = Field(default_factory=list)
+    proposals: list[dict[str, Any]] = Field(default_factory=list)
+    rules: list[dict[str, Any]] = Field(default_factory=list)
+    last_prices: dict[str, dict[str, int]] = Field(default_factory=dict)
+    orders: list[dict[str, Any]] = Field(default_factory=list)
+    trades: list[dict[str, Any]] = Field(default_factory=list)
+    board: list[dict[str, Any]] = Field(default_factory=list)
+    other_towns: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class LocalMetrics(Contract):
+    """Simple counts for the town dashboard. Deliberately no inequality, concentration or detector
+    output: those are observer-side (README_TOWN_DASHBOARD §6)."""
+
+    tick: NonNegInt
+    agents_active: NonNegInt
+    holdings: dict[str, int]  # resource -> total held by agents
+    node_levels: dict[str, int]  # resource -> total left at resource spots
+    events_by_type: dict[str, int]
+    trades_committed: NonNegInt
+    messages_sent: NonNegInt
+    institutions_active: NonNegInt
+    rules_in_force: NonNegInt
+    cross_town: dict[str, int] = Field(default_factory=dict)
+
+
+class EventsPage(Contract):
+    events: list[dict[str, Any]]
+    next_after_seq: NonNegInt
+    last_seq: NonNegInt
 
 
 class ControlCommand(Contract):

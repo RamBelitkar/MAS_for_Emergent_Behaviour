@@ -193,6 +193,7 @@ class ObservationPacket(Contract):
     groups: list[GroupView] = Field(default_factory=list)
     open_proposals: list[ProposalView] = Field(default_factory=list)
     relationship_record: list[str] = Field(default_factory=list)
+    other_towns: list[str] = Field(default_factory=list)  # roads to other towns, news with its age (M6)
     permitted_actions: list[ActionType] = Field(min_length=1)
 
     def evidence_ids(self) -> set[str]:

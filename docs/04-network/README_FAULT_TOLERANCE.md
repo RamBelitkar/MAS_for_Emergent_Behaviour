@@ -1,6 +1,6 @@
 # Fault Tolerance
 
-**Status:** Design
+**Status:** Implemented for towns (M6); observer gap detection in M7
 
 ## 1. Purpose and scope
 
@@ -70,6 +70,8 @@ Assertions: conservation across towns, exactly-once processing, no gaps in obser
 ## 9. Implementation notes
 
 `mas/net/outbox.py`, `mas/net/inbox.py`, `mas/town/recovery.py`, `mas/observer/ingest.py` (gap detection, resend requests).
+
+M6 as built: the outbox and inbox are tables in the town store (`outbox`, `inbox_processed`, see [README_DATABASE](../07-operations/README_DATABASE.md)) handled by `NetStore`, not separate modules; town crash recovery is the M2 `--resume` path. Retries back off exponentially from `ack_timeout_s` up to `retry.max_s`; a duplicate is re-acked and dropped (`network.duplicate_dropped`), using the `inbox_processed` key plus an in-memory set for envelopes delivered but not yet committed. Verified: 600 messages (default suite) and 10,000 messages (`-m distributed`) arrive exactly once under 20% drop, 10% duplication and reorder; an outbox resumes after a restart; the three-town test of [README_STATE_SYNCHRONIZATION](README_STATE_SYNCHRONIZATION.md) §9. Repeated seeded runs: the three-town test passed 3 of 3 repeats so far, short of the ≥ 20 in §10.
 
 ## 10. Acceptance criteria
 

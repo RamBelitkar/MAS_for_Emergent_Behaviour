@@ -1,0 +1,46 @@
+/* Design tokens (README_DESIGN_SYSTEM §3). The ONLY file with raw colour values.
+   Categorical series: the validated reference palette (dataviz palette.md), light and dark steps
+   validated separately against their own surface. Some light slots are below 3:1 contrast, so every
+   chart that uses them has direct labels or a table view. Status colours are reserved for state. */
+:root {
+  color-scheme: light dark;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-lg: 16px; --fs-xl: 20px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
+  --radius: 6px; --radius-sm: 4px;
+
+  --surface: #ffffff;
+  --page: #f9f9f9;
+  --ink: #191919;
+  --ink-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --hover: rgba(11, 11, 11, 0.05);
+  --accent: #257de0;
+  --on-fill: #ffffff;
+
+  --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+
+  --status-good: #0aac23; --status-warning: #fbb315; --status-serious: #f18a59; --status-critical: #dc3c3d;
+  --status-neutral: #9c9c9c;
+  --good-text: #006c10;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #191919;
+    --page: #0b0b0b;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --hover: rgba(255, 255, 255, 0.06);
+    --accent: #338ced;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+    --good-text: #53c556;
+  }
+}

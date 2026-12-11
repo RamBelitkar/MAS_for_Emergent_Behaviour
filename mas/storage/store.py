@@ -8,6 +8,10 @@
   used for restore, forks and replay verification.
 * ``memories`` / ``memory_vectors`` — agent memories (README_AGENT_MEMORY §3) and their
   embeddings (float32 blobs), upserted in the same transaction as the tick that changed them.
+* ``outbox`` — signed envelopes to other towns, written in the same transaction as the events
+  that caused them; kept until acked (README_FAULT_TOLERANCE §3).
+* ``inbox_processed`` — idempotency keys of envelopes from other towns already applied, written
+  in the same transaction as their effects (README_FAULT_TOLERANCE §4).
 """
 
 from __future__ import annotations
@@ -24,8 +28,8 @@ import numpy as np
 from mas.contracts.agent import MemoryRecord
 from mas.contracts.events import EventEnvelope
 
-SCHEMA_VERSION = 2
-UPGRADABLE = {1}  # older versions upgraded in place when opened for writing
+SCHEMA_VERSION = 3
+UPGRADABLE = {1, 2}  # older versions upgraded in place when opened for writing (tables are only added)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -84,6 +88,26 @@ CREATE TABLE IF NOT EXISTS memory_vectors (
   dim       INTEGER NOT NULL,
   data      BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS outbox (
+  envelope_id     TEXT PRIMARY KEY,
+  to_town         TEXT NOT NULL,
+  link_seq        INTEGER NOT NULL,
+  kind            TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  created_tick    INTEGER NOT NULL,
+  envelope        TEXT NOT NULL,
+  acked           INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (to_town, link_seq)
+);
+CREATE INDEX IF NOT EXISTS ix_outbox_pending ON outbox(to_town, acked, link_seq);
+CREATE TABLE IF NOT EXISTS inbox_processed (
+  from_town       TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  envelope_id     TEXT NOT NULL,
+  link_seq        INTEGER NOT NULL,
+  processed_tick  INTEGER NOT NULL,
+  PRIMARY KEY (from_town, idempotency_key)
+);
 """
 
 
@@ -108,6 +132,26 @@ class CheckpointRow:
     town_sequence: int
     state_hash: str
     snapshot: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class OutboxRow:
+    envelope_id: str
+    to_town: str
+    link_seq: int
+    kind: str
+    idempotency_key: str
+    created_tick: int
+    envelope: str  # signed NetEnvelope JSON
+
+
+@dataclass(frozen=True)
+class ProcessedRow:
+    from_town: str
+    idempotency_key: str
+    envelope_id: str
+    link_seq: int
+    processed_tick: int
 
 
 class StoreError(RuntimeError):
@@ -150,8 +194,11 @@ class TownStore:
         checkpoint: CheckpointRow | None = None,
         memories: Iterable[MemoryRecord] = (),
         vectors: Iterable[tuple[str, str, bytes]] = (),
+        outbox: Iterable[OutboxRow] = (),
+        processed: Iterable[ProcessedRow] = (),
     ) -> None:
-        """Append events, replace the current snapshot and upsert changed memories in one transaction."""
+        """Append events, replace the current snapshot, upsert changed memories, queue envelopes for
+        other towns and record processed inbound envelopes, all in one transaction."""
         rows = [_event_row(env) for env in envelopes]
         cur = self.db.cursor()
         cur.execute("BEGIN IMMEDIATE")
@@ -194,6 +241,29 @@ class TownStore:
                 "INSERT OR REPLACE INTO memory_vectors VALUES (?,?,?,?)",
                 [(vid, mid, len(data) // 4, data) for vid, mid, data in vectors],
             )
+            cur.executemany(
+                "INSERT INTO outbox(envelope_id, to_town, link_seq, kind, idempotency_key, created_tick,"
+                " envelope) VALUES (?,?,?,?,?,?,?)",
+                [
+                    (
+                        o.envelope_id,
+                        o.to_town,
+                        o.link_seq,
+                        o.kind,
+                        o.idempotency_key,
+                        o.created_tick,
+                        o.envelope,
+                    )
+                    for o in outbox
+                ],
+            )
+            cur.executemany(
+                "INSERT INTO inbox_processed VALUES (?,?,?,?,?)",
+                [
+                    (p.from_town, p.idempotency_key, p.envelope_id, p.link_seq, p.processed_tick)
+                    for p in processed
+                ],
+            )
             cur.execute("COMMIT")
         except BaseException:
             cur.execute("ROLLBACK")
@@ -223,6 +293,45 @@ class TownStore:
             args += wanted
         for (text,) in self.db.execute(sql + " ORDER BY town_sequence", args):
             yield EventEnvelope.model_validate_json(text)
+
+    def page(
+        self, after_seq: int = 0, types: Iterable[str] | None = None, limit: int = 500
+    ) -> list[EventEnvelope]:
+        sql = "SELECT envelope FROM events WHERE town_sequence > ?"
+        args: list[Any] = [after_seq]
+        wanted = sorted(set(types or ()))
+        if wanted:
+            sql += f" AND event_type IN ({','.join('?' * len(wanted))})"
+            args += wanted
+        sql += " ORDER BY town_sequence LIMIT ?"
+        args.append(limit)
+        return [EventEnvelope.model_validate_json(t) for (t,) in self.db.execute(sql, args)]
+
+    def recent_events(
+        self, *, types: Iterable[str] | None = None, actor_id: str | None = None, last: int = 20
+    ) -> list[EventEnvelope]:
+        """The last ``last`` events (oldest first), optionally of some types and/or by one actor."""
+        sql = "SELECT envelope FROM events WHERE 1=1"
+        args: list[Any] = []
+        wanted = sorted(set(types or ()))
+        if wanted:
+            sql += f" AND event_type IN ({','.join('?' * len(wanted))})"
+            args += wanted
+        if actor_id is not None:
+            sql += " AND actor_id = ?"
+            args.append(actor_id)
+        sql += " ORDER BY town_sequence DESC LIMIT ?"
+        args.append(last)
+        rows = [EventEnvelope.model_validate_json(t) for (t,) in self.db.execute(sql, args)]
+        return rows[::-1]
+
+    def event_counts(self) -> dict[str, int]:
+        return {
+            str(t): int(n)
+            for t, n in self.db.execute(
+                "SELECT event_type, COUNT(*) FROM events GROUP BY event_type ORDER BY 1"
+            )
+        }
 
     def sequences(self) -> list[int]:
         return [int(r[0]) for r in self.db.execute("SELECT town_sequence FROM events ORDER BY town_sequence")]
@@ -254,6 +363,66 @@ class TownStore:
             vid: np.frombuffer(data, dtype=np.float32).copy()
             for vid, data in self.db.execute("SELECT vector_id, data FROM memory_vectors ORDER BY vector_id")
         }
+
+
+# ---------------------------------------------------------------- network (M6)
+class NetStore:
+    """Outbox and inbox reads and ack bookkeeping. Ack marks are single autocommit statements made
+    between ticks; everything that changes the simulation goes through :meth:`TownStore.commit`."""
+
+    def __init__(self, store: TownStore) -> None:
+        self.db = store.db
+
+    def pending(self, to_town: str) -> list[tuple[str, int, str]]:
+        """Unacked ``(envelope_id, link_seq, envelope JSON)`` for one peer, in link order."""
+        return [
+            (r[0], int(r[1]), r[2])
+            for r in self.db.execute(
+                "SELECT envelope_id, link_seq, envelope FROM outbox WHERE to_town=? AND acked=0"
+                " ORDER BY link_seq",
+                (to_town,),
+            )
+        ]
+
+    def pending_count(self, to_town: str | None = None) -> int:
+        if to_town is None:
+            row = self.db.execute("SELECT COUNT(*) FROM outbox WHERE acked=0").fetchone()
+        else:
+            row = self.db.execute(
+                "SELECT COUNT(*) FROM outbox WHERE acked=0 AND to_town=?", (to_town,)
+            ).fetchone()
+        return int(row[0])
+
+    def ack(self, envelope_id: str) -> bool:
+        cur = self.db.execute("UPDATE outbox SET acked=1 WHERE envelope_id=? AND acked=0", (envelope_id,))
+        return cur.rowcount > 0
+
+    def next_link_seq(self, to_town: str) -> int:
+        row = self.db.execute(
+            "SELECT COALESCE(MAX(link_seq), 0) FROM outbox WHERE to_town=?", (to_town,)
+        ).fetchone()
+        return int(row[0]) + 1
+
+    def is_processed(self, from_town: str, key: str) -> bool:
+        row = self.db.execute(
+            "SELECT 1 FROM inbox_processed WHERE from_town=? AND idempotency_key=?", (from_town, key)
+        ).fetchone()
+        return row is not None
+
+    def last_processed_seq(self, from_town: str) -> int:
+        row = self.db.execute(
+            "SELECT COALESCE(MAX(link_seq), 0) FROM inbox_processed WHERE from_town=?", (from_town,)
+        ).fetchone()
+        return int(row[0])
+
+    def processed_count(self, from_town: str | None = None) -> int:
+        if from_town is None:
+            row = self.db.execute("SELECT COUNT(*) FROM inbox_processed").fetchone()
+        else:
+            row = self.db.execute(
+                "SELECT COUNT(*) FROM inbox_processed WHERE from_town=?", (from_town,)
+            ).fetchone()
+        return int(row[0])
 
 
 def _event_row(env: EventEnvelope) -> tuple[Any, ...]:

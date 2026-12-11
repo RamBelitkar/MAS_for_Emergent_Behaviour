@@ -260,7 +260,18 @@ def test_every_rejection_code_is_reachable():
     e.state.agents[A2].location = "loc-market"
     seen.add(_reason(act(e, A1, "give", to=A2, items={"food": 1})))  # unreachable
     seen.add(_reason(act(e, A1, "trade.accept", tx_id="tx-01JF3ZQ8K7N2FW9P3GXAQ4HYBR")))  # target_unavailable
-    seen.add(_reason(act(e, A1, "migrate.request", town_id="town-b")))  # cross_town_unreachable
+    seen.add(  # cross_town_unreachable: no road to town-b is known
+        _reason(
+            act(
+                e,
+                A1,
+                "communication.send",
+                channel="cross_town_direct",
+                recipients=["agent-town-b-001"],
+                text="hi",
+            )
+        )
+    )
 
     e.state.agents[A1].activity = None
     e.state.rules.append(

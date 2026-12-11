@@ -1,6 +1,6 @@
 # State Synchronisation
 
-**Status:** Design
+**Status:** Implemented (M6: cross-town messages, news, two-phase trades, migration, sync on connect)
 
 ## 1. Purpose and scope
 
@@ -82,6 +82,10 @@ sync:
 ## 9. Implementation notes
 
 `mas/net/protocols/trade.py`, `migration.py`, `news.py` — each a state machine persisted in SQLite; transitions triggered by envelopes, ticks (timeouts) and agent actions. Unit-tested as pure state machines with all message orders.
+
+M6: all protocols live in `mas/world/crosstown.py` as World Engine state (`WorldState.xtrades`, `migrations`, `links`, `remote_views`), so they are snapshotted, replayed and checked by the invariants like everything else. Items leaving a town are destroyed with cause `export`; arriving items are created with cause `import` in `transit:<tx>` and delivered after `cross_town_transport_ticks`. Conservation across towns: imports = exports − items in unprocessed envelopes. Trade: initiator `proposed → committed → done`, responder `received → accepted → committed → done`, with reject, abort and both timeouts; an abort that overtakes its proposal leaves a tombstone. Migration: `offer → accept/reject → commit (agent bundle with memories, beliefs, goals) → done`; with `model_policy: map` a missing model profile maps to the destination's most common one (`agent.model_changed`). News: town profile on link-up, prices every `price_news_every` ticks, and the events listed in `distributed.public_news`, shown as board posts "News from …" with `as_of_tick`.
+
+Tests: `tests/unit/world/test_crosstown.py` (protocol unit tests and a model check over loss, duplication and every delivery order; the full scope is marked `distributed`, ~13 min) and `tests/integration/test_three_towns.py` (3 processes, 20% drop + 10% duplication + reorder, town-c partitioned for ticks 50–90: no trade applies twice, both sides agree, items conserved including in flight, the partitioned town reconnects and reconciles, every town passes its invariants and replay check).
 
 ## 10. Acceptance criteria
 

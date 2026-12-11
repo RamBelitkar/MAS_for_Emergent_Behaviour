@@ -68,7 +68,7 @@ No new event types: subagent results produce the normal lifecycle events. Each m
 
 ## 9. Implementation notes
 
-`mas/agents/subagents.py` — one output model and task line per subagent; `run_pipeline` runs perceiver → (retrieval) → belief updater + social reasoner (`asyncio.gather`) → goal manager → planner → actor and merges the results into one `ModelResponse`, which goes through the same validator as single-call mode. Any failed step (after its retries) makes the cycle fall back to single-call mode, recorded as prompt version `decide-2…(fallback)`. The Reflector is the normal reflection call. The perceiver's summary is used as the memory query.
+`mas/agents/subagents.py` — one output model and task line per subagent; `run_pipeline` runs perceiver → (retrieval) → belief updater + social reasoner (`asyncio.gather`) → goal manager → planner → actor and merges the results into one `ModelResponse`, which goes through the same validator as single-call mode. Any failed step (after its retries) makes the cycle fall back to single-call mode, recorded as prompt version `decide-3…(fallback)`. The Reflector is the normal reflection call. The perceiver's summary is used as the memory query.
 
 ## 10. Acceptance criteria
 

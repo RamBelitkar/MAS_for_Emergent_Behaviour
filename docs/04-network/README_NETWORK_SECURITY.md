@@ -1,6 +1,6 @@
 # Network Security
 
-**Status:** Design
+**Status:** Implemented (M6: Ed25519 identities, signed envelopes and Hello, allow-list, optional mutual TLS; M5: local API token)
 
 ## 1. Purpose and scope
 
@@ -69,6 +69,8 @@ security:
 ## 9. Implementation notes
 
 `mas/net/signing.py` (PyNaCl), `mas/keys/cli.py`, TLS via Python `ssl` contexts in `websockets`. Electron security settings in [README_ELECTRON_APP](../06-desktop/README_ELECTRON_APP.md).
+
+M6 as built: `mas/net/signing.py` (canonical JSON, Ed25519 via PyNaCl, key files written with mode 600 plus a `.pub` file; peers may reference `ed25519:file:<path>`), `python -m mas.keys new|show --id town-a [--dir keys]` (`keys/` is git-ignored). Every envelope and the Hello are signed; the receiver checks the signature, `simulation_id`, `to_town` and the sender's pinned key before anything else. Mutual TLS: set `security.tls: {ca, cert, key}` and use `wss://` peer URLs; both sides must present a certificate from the lab CA (`tests/integration/test_network.py` creates one with `openssl`). Identity still comes from the signed Hello, so TLS adds confidentiality, not trust.
 
 ## 10. Acceptance criteria
 

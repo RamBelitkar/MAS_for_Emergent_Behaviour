@@ -5,7 +5,7 @@ from __future__ import annotations
 from mas.contracts.config import TownConfig
 from mas.world.state import WorldState, split_holder
 
-COIN_SOURCES = {"endowment"}
+COIN_SOURCES = {"endowment", "import"}  # import: arrived from another town (exported there)
 
 
 class InvariantViolation(AssertionError):
@@ -49,8 +49,13 @@ def check(state: WorldState, cfg: TownConfig) -> list[str]:
         if not any(bucket.values()):
             continue
         kind, ident = split_holder(key)
-        if kind == "escrow" and (ident not in state.trades or state.trades[ident].status != "open"):
+        if kind == "escrow" and not (
+            (ident in state.trades and state.trades[ident].status == "open")
+            or (ident in state.xtrades and state.xtrades[ident].status in ("proposed", "accepted"))
+        ):
             problems.append(f"escrow {ident} holds items but the trade is not open")
+        if kind == "transit" and not (ident in state.xtrades and state.xtrades[ident].status == "committed"):
+            problems.append(f"transit {ident} holds items but no cross-town trade is in delivery")
         if kind == "market" and ident not in state.orders:
             problems.append(f"market reservation {ident} has no open order")
 

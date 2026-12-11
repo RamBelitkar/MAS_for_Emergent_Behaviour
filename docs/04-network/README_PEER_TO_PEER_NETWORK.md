@@ -1,6 +1,6 @@
 # Peer-to-Peer Network
 
-**Status:** Design
+**Status:** Implemented (M6: stage 1 static peers, stage 2 mDNS; stage 3 not planned)
 
 ## 1. Purpose and scope
 
@@ -10,8 +10,8 @@ The transport between towns: connections, discovery, message envelopes, acknowle
 
 | Stage | Transport | Discovery | Status |
 |---|---|---|---|
-| 1 | WebSocket over TLS on the LAN | static peer list in config | first implementation |
-| 2 | same | mDNS/DNS-SD (`_mas-town._tcp.local`) via `zeroconf`, still checked against allow-list | after stage 1 is stable |
+| 1 | WebSocket on the LAN (TLS optional, `security.tls`) | static peer list in config | implemented (M6) |
+| 2 | same | mDNS/DNS-SD (`_mas-town._tcp.local`) via `zeroconf`, still checked against allow-list | implemented (M6) |
 | 3 | optional WebRTC DataChannels (aiortc) with a signalling service | via signalling | only if towns must run across networks/NAT |
 
 Stage 1 is sufficient for a lab LAN. Each link is a single long-lived WebSocket; the town with the lower `town_id` dials (avoids duplicate connections).
@@ -91,6 +91,10 @@ network:
 ## 10. Implementation notes
 
 `mas/net/node.py` (connection manager), `envelope.py` (model + canonical JSON + signing), `outbox.py`, `inbox.py`, `discovery.py`, `faults.py`. Protocol handlers register by `kind`: `node.register("trade", TradeProtocol(...))`.
+
+M6 as built: one module, `mas/net/node.py` (`NetNode`), with envelopes in `mas/contracts/net.py`, signing in `mas/net/signing.py`, the outbox and inbox tables in `mas/storage/store.py` (`NetStore`), faults in `mas/net/faults.py` and mDNS in `mas/net/discovery.py`. Protocol logic is not in the node: it lives in the World Engine (`mas/world/crosstown.py`), and the node only moves bodies. Links: the lower `town_id` dials; both sides send a challenge, then a signed Hello (town id, simulation id, protocol version, the other side's challenge). Envelopes are released per link in `link_seq` order with the reorder window; delivery tick = max(local tick + 1, sender tick + `communication.cross_town_delay`). On every (re)connect the retry state is reset, all unacked envelopes are resent, and `sync_request`/`sync_response` complete with `network.reconciled`.
+
+Discovery `mdns`: each town announces `<town_id>._mas-town._tcp.local.` (TXT: town id, simulation id, protocol) and browses; a found town is used only if it is on `network.peers` (key pinned) and runs the same simulation, and the Hello still decides. Peers may then omit `url`. Optional mutual TLS (`security.tls`) uses `wss://`.
 
 ## 11. Acceptance criteria
 

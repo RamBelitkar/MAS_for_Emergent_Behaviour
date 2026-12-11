@@ -8,6 +8,7 @@ The rules contain no group outcome: each rule looks only at the agent's own obse
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -64,13 +65,16 @@ class MockKnowledge:
     edible: frozenset[str] = field(default_factory=lambda: frozenset({"food"}))
 
 
+_AGENT_ID = re.compile(r"agent-[a-z0-9]+(?:-[a-z0-9]+)*-\d{3,}")
+
+
 def _t(value: float | None) -> float:
     return 0.5 if value is None else value
 
 
 class MockAgent:
     kind = "mock"
-    prompt_template_version = "mock-2"
+    prompt_template_version = "mock-3"
 
     def __init__(self, knowledge: MockKnowledge, traits: Traits) -> None:
         self.k = knowledge
@@ -101,6 +105,7 @@ class MockAgent:
             self._rest,
             self._find_food,
             self._talk,
+            self._far,
             self._propose_trade,
             self._give,
             self._sell,
@@ -201,6 +206,45 @@ class MockAgent:
         if self.k.location_kinds.get(obs.self_view.location) == "public" and rng.random() < 0.3:
             text = BOARD_POSTS[int(rng.integers(len(BOARD_POSTS)))]
             return A.COMMUNICATION_SEND, {"channel": "town_board", "text": text}, "posting a notice"
+        return None
+
+    def _far(self, obs: ObservationPacket, rng: np.random.Generator) -> Any:
+        """Other towns (M6): answer people from elsewhere, offer them exchanges, post far notices.
+
+        Draws nothing when no road to another town is known, so single-town runs are unchanged."""
+        if not obs.other_towns or all(t.endswith("the road is closed.") for t in obs.other_towns):
+            return None
+        far = [m for m in obs.inbox if m.channel == "cross_town_direct"]
+        contacts = [m.sender for m in far] + [
+            m.group(0)
+            for line in obs.recent_public_events
+            if "(from " in line
+            if (m := _AGENT_ID.search(line))
+        ]
+        roll = rng.random()
+        extra = _t(self.traits.extraversion)
+        if contacts and roll < 0.15 + 0.2 * extra:
+            text = SMALL_TALK[int(rng.integers(len(SMALL_TALK)))]
+            params: dict[str, Any] = {
+                "channel": "cross_town_direct",
+                "recipients": [contacts[0]],
+                "text": text,
+            }
+            if far:
+                params["reply_to"] = far[0].message_id
+            return A.COMMUNICATION_SEND, params, "writing to someone from elsewhere"
+        surplus = self._surplus(obs.self_view.inventory, 4)
+        if contacts and surplus and roll < 0.3 + 0.2 * _t(self.traits.risk_tolerance):
+            want = "food" if surplus[0] != "food" else "wood"
+            return (
+                A.TRADE_PROPOSE,
+                {"to": contacts[0], "offer": {surplus[0]: 2}, "request": {want: 1}, "expires_in": 10},
+                "offering an exchange to someone from elsewhere",
+            )
+        if roll < 0.04 + 0.06 * extra:
+            text = BOARD_POSTS[int(rng.integers(len(BOARD_POSTS)))]
+            board = {"channel": "cross_town_board", "text": text}
+            return A.COMMUNICATION_SEND, board, "sending word elsewhere"
         return None
 
     def _propose_trade(self, obs: ObservationPacket, rng: np.random.Generator) -> Any:

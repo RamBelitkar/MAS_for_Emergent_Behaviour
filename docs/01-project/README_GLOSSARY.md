@@ -62,6 +62,12 @@ One definition for every term used across the documentation. When another docume
 | **Idempotency key** | An ID that lets a receiver recognise and ignore a duplicate message. |
 | **Cross-town transaction** | A change that involves two towns (trade, migration), completed by the propose → accept → commit protocol. |
 | **Partition** | A period when some towns cannot reach others. |
+| **Link** | The connection between two towns' net nodes; `connected` or `disconnected`, logged as `network.peer_connected` / `network.peer_disconnected`. |
+| **Road closed** | How agents see a link that has been down for longer than `road_closed_after` ticks: a world fact, and cross-town actions to that town are rejected (`cross_town_unreachable`). |
+| **Export / import** | Items leaving a town in a cross-town trade or migration are destroyed with cause `export`; arriving ones are created with cause `import`. Across all towns, imports equal exports minus items still in flight. |
+| **Remote view** | What a town knows about another town from its public news (profile, prices), always with the tick it describes (`as_of_tick`). |
+| **Inbox processed** | The record of envelopes a town has already applied (by sender and idempotency key), used to drop duplicates. |
+| **Discovery** | How a town finds the address of an allowed peer: a static URL in config, or mDNS on the LAN. Trust always comes from the pinned key. |
 | **Topology** | Which towns are allowed to talk to which. An experimental variable. |
 
 ## 5. Research terms

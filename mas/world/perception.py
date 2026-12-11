@@ -22,6 +22,7 @@ from mas.contracts.agent import (
 from mas.contracts.events.catalogue import MessageRead
 from mas.contracts.events.emitted import agent_actor, agent_subject
 from mas.contracts.vocabulary import agent_text
+from mas.world import crosstown
 from mas.world import institutions as im
 from mas.world import rules as rules_mod
 from mas.world.engine import WorldEngine
@@ -87,7 +88,10 @@ def observe(e: WorldEngine, agent_id: str) -> ObservationPacket:
     public: list[str] = [f"Weather: {st.weather}."]
     loc_kind = e.locations[a.location].kind
     if e.cfg.communication.board_visibility == "always" or loc_kind == "public":
-        for post in reversed(st.board[-3:]):
+        # the last few posts, plus the last two from other towns (they would scroll away unseen)
+        recent = st.board[-3:]
+        far = [p for p in st.board if p.sender not in st.agents and p not in recent][-2:]
+        for post in reversed(far + recent):
             name = st.agents[post.sender].identity.display_name if post.sender in st.agents else post.sender
             public.append(f"Board, {name}: {post.text}"[:300])
 
@@ -101,7 +105,22 @@ def observe(e: WorldEngine, agent_id: str) -> ObservationPacket:
         )
         for t in sorted(st.trades.values(), key=lambda t: t.tx_id)
         if t.to_agent == agent_id and t.status == "open" and st.tick <= t.expires_at_tick
-    ][:cap]
+    ]
+    trades += [
+        TradeOfferView(
+            tx_id=x.tx_id,
+            sender=x.from_agent,
+            offer=x.offer,
+            request=x.request,
+            expires_at_tick=x.expires_at_tick,
+        )
+        for x in sorted(st.xtrades.values(), key=lambda x: x.tx_id)
+        if x.role == "responder"
+        and x.to_agent == agent_id
+        and x.status == "received"
+        and st.tick <= x.expires_at_tick
+    ]
+    trades = trades[:cap]
 
     quotes: list[MarketQuote] = []
     if a.location in e.markets and not (a.activity and a.activity.kind == "travel"):
@@ -145,6 +164,7 @@ def observe(e: WorldEngine, agent_id: str) -> ObservationPacket:
         relationship_record=_record(e, agent_id)[:cap],
         open_trades=trades,
         market_quotes=quotes[:cap],
+        other_towns=crosstown.describe_towns(e)[:cap],
         permitted_actions=e.permitted_actions(agent_id),
     )
 

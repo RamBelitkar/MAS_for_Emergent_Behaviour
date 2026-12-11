@@ -4,6 +4,9 @@ python -m mas.town --config configs/towns/town-a.yaml                 # new run
 python -m mas.town --config configs/towns/town-a.yaml --resume        # continue after a stop or crash
 python -m mas.town --config configs/towns/town-a.yaml --verify        # replay check of a stored run
 python -m mas.town --config configs/towns/town-a.yaml --report        # decisions, model telemetry, memory
+python -m mas.town --config configs/towns/town-a.yaml --serve         # + local API for the desktop app
+python -m mas.town --config configs/towns/town-a.yaml --network --run-id society-run-001-dev
+                                                                      # + links to other towns (M6)
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ import sys
 from pathlib import Path
 
 from mas.config.loader import ConfigError, load_town, parse_set
+from mas.net.signing import KeyFileError
 from mas.storage.store import StoreError, TownStore
 from mas.town.replay import verify
 from mas.town.report import format_report, summarize
@@ -37,6 +41,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--verify", action="store_true", help="replay the stored run and compare (no simulation)")
     ap.add_argument("--report", action="store_true", help="summarise the stored run (no simulation)")
     ap.add_argument("--quiet", action="store_true")
+    ap.add_argument("--serve", action="store_true", help="serve the local API on 127.0.0.1 (desktop app)")
+    ap.add_argument("--api-port", type=int, help="local API port (default: town.api.port)")
+    ap.add_argument("--autostart", action="store_true", help="with --serve: start the run at once")
+    ap.add_argument("--exit-when-stopped", action="store_true", help="with --serve: exit when the run stops")
+    ap.add_argument("--exit-with-parent", action="store_true", help="stop when the parent process exits")
+    ap.add_argument("--network", action="store_true", help="connect to the peer towns in the network section")
     args = ap.parse_args(argv)
 
     try:
@@ -64,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
             print("MISMATCH", m)
         return 0 if report.ok else 1
 
+    if args.network and not args.resume and not args.run_id:
+        print("--network needs a --run-id shared by all towns of the run", file=sys.stderr)
+        return 2
     try:
         rt = (
             TownRuntime.open(resolved, db)
@@ -73,6 +86,18 @@ def main(argv: list[str] | None = None) -> int:
     except (StoreError, SetupError) as exc:
         print(exc, file=sys.stderr)
         return 2
+
+    if args.serve or args.network:
+        try:
+            code = asyncio.run(_service(rt, args))
+        except (SetupError, KeyFileError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            code = 2
+        finally:
+            rt.close()
+        if not args.quiet:
+            print(f"{resolved.config.town.town_id}: stopped at tick {rt.tick} ({db})")
+        return code
 
     async def _run() -> int:
         loop = asyncio.get_running_loop()
@@ -87,6 +112,78 @@ def main(argv: list[str] | None = None) -> int:
     if not args.quiet:
         print(f"{resolved.config.town.town_id}: stopped at tick {last} ({db})")
     return 0
+
+
+async def _service(rt: TownRuntime, args: argparse.Namespace) -> int:
+    import contextlib
+    import os
+    import secrets
+
+    import uvicorn
+
+    from mas.net.node import NetNode
+    from mas.town.api import create_app
+    from mas.town.service import TownService
+
+    cfg = rt.cfg
+    net = None
+    if args.network:
+        if cfg.network is None:
+            raise ValueError("the town config has no network section")
+        net = NetNode.from_config(
+            cfg,
+            simulation_id=rt.simulation_id,
+            store=rt.store,
+            seed=rt.seed,
+            tick=lambda: rt.tick,
+            run_state=lambda: rt.run_state,
+        )
+    token = os.environ.get(cfg.security.local_api_token_env)
+    if args.serve and not token:
+        token = secrets.token_urlsafe(32)
+        print(f"{cfg.security.local_api_token_env}={token}", file=sys.stderr)
+    service = TownService(
+        rt,
+        max_ticks=args.max_ticks,
+        tick_ms=args.tick_ms,
+        token=token,
+        net=net,
+        exit_when_stopped=args.exit_when_stopped or not args.serve,
+        exit_with_parent=args.exit_with_parent,
+    )
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, service.shutdown.set)
+
+    class _Server(uvicorn.Server):
+        @contextlib.contextmanager
+        def capture_signals(self):  # type: ignore[no-untyped-def]  # signals are handled above
+            yield
+
+    async with service.running():
+        server = None
+        api_task = None
+        if args.serve:
+            port = args.api_port or cfg.town.api.port
+            if cfg.town.api.host not in ("127.0.0.1", "localhost"):
+                print(
+                    f"town.api.host {cfg.town.api.host} ignored: the local API binds 127.0.0.1 only",
+                    file=sys.stderr,
+                )
+            config = uvicorn.Config(
+                create_app(service), host="127.0.0.1", port=port, log_level="warning", lifespan="off"
+            )
+            server = _Server(config)
+            api_task = asyncio.create_task(server.serve(), name="local-api")
+            if not args.quiet:
+                print(f"{cfg.town.town_id}: local API on http://127.0.0.1:{port}", flush=True)
+        if args.autostart or not args.serve:
+            service.start("autostart")
+        await service.shutdown.wait()
+        if server is not None and api_task is not None:
+            server.should_exit = True
+            await api_task
+    return 1 if rt.run_state == "failed" else 0
 
 
 if __name__ == "__main__":

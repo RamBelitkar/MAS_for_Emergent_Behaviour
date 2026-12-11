@@ -1,6 +1,6 @@
 # Deployment
 
-**Status:** Design
+**Status:** In progress (M5/M6: keys, local development society, desktop app; LAN install guide still design)
 
 ## 1. Purpose and scope
 
@@ -95,9 +95,13 @@ Windows: `New-NetFirewallRule -DisplayName "MAS P2P" -Direction Inbound -Protoco
 ## 10. Development setup
 
 ```bash
-python -m mas.dev up --towns 3 --agents mock --observer     # all on localhost, temp data dir
-python -m mas.dev down
+python -m mas.keys new --id town-a              # once per town PC (keys/ is git-ignored)
+python -m mas.dev up --towns 3 --max-ticks 300  # 3 town processes on localhost, linked, autostarted
+python -m mas.dev up --towns 3 --faults --fresh # with fault injection, new databases
 ```
+`mas.dev up` creates missing keys, starts each town with `--network --serve --autostart`, keeps databases in `data/dev/` and logs in `logs/dev/`, and writes the local API tokens to `data/dev/tokens.txt` (mode 600). Ctrl-C stops all towns. The observer option arrives with M7.
+
+Desktop app: `cd apps/desktop && npm install && npm start` (add `-- --config configs/towns/town-b.yaml` for another town). The window can be closed while the town keeps running; start the app again to re-attach.
 
 ## 11. Acceptance criteria
 

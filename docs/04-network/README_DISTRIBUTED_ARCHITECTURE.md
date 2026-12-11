@@ -1,6 +1,6 @@
 # Distributed Architecture
 
-**Status:** Design
+**Status:** In progress (M6: towns as separate processes linked peer to peer, `round_sync` barrier, topologies; run controller in M8)
 
 ## 1. Purpose and scope
 
@@ -86,6 +86,8 @@ node_agent:
 ## 9. Implementation notes
 
 `mas/net/` (node, peers), `mas/node/` (node agent), `mas/experiments/controller.py` (run controller, round barrier). All network code is asyncio on `websockets`.
+
+M6: `mas/net/` (`node.py`, `signing.py`, `faults.py`, `topology.py`, `discovery.py`), `mas/world/crosstown.py` (the cross-town protocols as World Engine state machines), `mas/town/runtime.py` (outbox/inbox in the tick transaction, round barrier). The World Engine never touches the network: it appends `CrossTownOut` items and takes `CrossTownIn` items. Topologies `none`, `line`, `ring`, `full_mesh`, `star` and explicit edge lists. `python -m mas.dev up --towns N` starts N towns as N processes on one machine (keys created if missing, run id `society-run-001-dev`, data in `data/dev/`, logs in `logs/dev/`). The run controller (`mas/experiments/controller.py`, `lockstep_global`, collecting artefacts from several PCs) is M8. Verified on one machine with three processes (`tests/integration/test_three_towns.py`); the three-PC LAN run is still to do.
 
 ## 10. Acceptance criteria
 

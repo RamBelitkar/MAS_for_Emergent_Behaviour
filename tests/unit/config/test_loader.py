@@ -77,7 +77,8 @@ def test_unknown_key_reports_file_and_line(root):
     with pytest.raises(ConfigError) as exc:
         load_town(town, root=root)
     problems = "\n".join(exc.value.problems)
-    assert f"{town}:9: town.storge: unknown key" in problems
+    line = 1 + next(i for i, t in enumerate(town.read_text().splitlines()) if t.startswith("  storge:"))
+    assert f"{town}:{line}: town.storge: unknown key" in problems
 
 
 def test_error_in_included_file_points_to_that_file(root):

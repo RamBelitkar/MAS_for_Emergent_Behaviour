@@ -1,6 +1,6 @@
 # Agent Communication
 
-**Status:** In progress (M2: world-side channels, delivery, limits; M3: LLM agents read their inbox in the observation and send messages; `conversation_window` and cross-town channels later)
+**Status:** Implemented (M2 world-side channels; M3 LLM agents read and send; M6 cross-town direct messages and board; `conversation_window` later)
 
 ## 1. Purpose and scope
 

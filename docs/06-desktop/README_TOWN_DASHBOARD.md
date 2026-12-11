@@ -1,6 +1,6 @@
 # Town Dashboard
 
-**Status:** Design
+**Status:** Implemented (M5)
 
 ## 1. Purpose and scope
 
@@ -55,6 +55,8 @@ It must not show observer metrics or detector output on town PCs during research
 ## 7. Implementation notes
 
 `apps/desktop/renderer/src/features/town/` — `TownHeader`, `TownMap` (SVG/Canvas, positions from world layout), `AgentList`, `AgentPanel`, tab components. Visual components from [README_DESIGN_SYSTEM](README_DESIGN_SYSTEM.md); chart and graph choices in [README_VISUALIZATION](README_VISUALIZATION.md).
+
+M5: `App.tsx` loads `/status`, `/agents`, `/world` (retrying while the service starts), back-fills `communication.message_sent` and `trade.committed` events for the relationship graph plus the latest 1500 events for the timeline, then follows `WS /stream` (events + per-tick agent deltas; reconnect with backoff). `/status` is polled every second and `/world` + `/metrics/local` every 2 s. Holdings and price charts start when the window opens (the store keeps 600 points). The Economy tab shows totals, node levels, prices, orders and trades; no inequality or concentration measures (§6). Stop asks for confirmation; Start/Pause/Resume act at once. Checkpoint-now, log export and the debug-mode controls of §4 are not implemented yet.
 
 ## 8. Acceptance criteria
 

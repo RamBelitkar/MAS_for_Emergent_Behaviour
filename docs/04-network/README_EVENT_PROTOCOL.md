@@ -198,7 +198,9 @@ Fields that are already in the envelope are not repeated in payloads: the acting
 | `network.envelope_rejected` | sending town, reason (bad signature, unknown peer, wrong simulation, too old, malformed) |
 | `network.partition_detected` | unreachable towns |
 | `network.reconciled` | peer town, envelopes resent, received |
+| `network.envelope_delivered` | envelope id, sending town, kind, idempotency key, sender tick, body (visibility `observer`; written before the World Engine applies the body, so replay can re-feed it) |
 | `sync.remote_view_updated` | source town, view (profile, prices, rules, news), as-of tick |
+| `sync.round_lagging` | round, seconds waited at the barrier, towns that missed it (`round_sync` only) |
 
 ### Model telemetry (visibility `observer`)
 | Event | Payload |

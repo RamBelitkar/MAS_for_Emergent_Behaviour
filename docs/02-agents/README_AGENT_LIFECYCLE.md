@@ -135,7 +135,7 @@ lifecycle:
 
 M3 layout (flatter than first planned):
 - Perceive: `mas/world/perception.py` builds the packet (M2); the town runtime adds a `KnowledgeView` (map, known spots and recipes, structure costs).
-- `mas/agents/prompts.py` — templates as Python strings, not `.j2` files (no template dependency). Versions `decide-2+personality-1`, `reflect-1`, `subagents-2+personality-1` (`-2`: M4 group and proposal actions, agent vocabulary) are recorded in `agent.decision_proposed.prompt_template_version`. Structured data sits in `<knowledge>`, `<memories>` and `<observation>` blocks as compact JSON.
+- `mas/agents/prompts.py` — templates as Python strings, not `.j2` files (no template dependency). Versions `decide-3+personality-1`, `reflect-1`, `subagents-3+personality-1` (`-2`: M4 group and proposal actions, agent vocabulary; `-3`: M6 cross-town channels and `migrate.request`, offered only when migration is enabled and a road is open; the observation lists `other_towns`) are recorded in `agent.decision_proposed.prompt_template_version`. Structured data sits in `<knowledge>`, `<memories>` and `<observation>` blocks as compact JSON.
 - `mas/agents/mind.py` — `ResponseValidator` (JSON → `response_model_for(permitted)` → evidence, goal-id, plan and person checks) and `apply_response` (beliefs, goals, assessments, plan, with their events).
 - `mas/agents/llm.py` — the cycle and reflection; `mas/agents/subagents.py` — subagent mode.
 - Skills are learned on the world side (`mas/world/actions.py`, `lifecycle.skills.learn_rate`).

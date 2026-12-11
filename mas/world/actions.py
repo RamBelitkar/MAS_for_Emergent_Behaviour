@@ -23,6 +23,7 @@ from mas.contracts.actions import (
     ExploreParams,
     GatherParams,
     GiveParams,
+    MigrateParams,
     MoveParams,
     RejectionReason,
     RepairParams,
@@ -49,7 +50,7 @@ from mas.contracts.events.catalogue import (
 )
 from mas.contracts.events.emitted import agent_actor, agent_subject
 from mas.contracts.events.envelope import Subject
-from mas.world import clock, governance, institutions
+from mas.world import clock, crosstown, governance, institutions
 from mas.world.engine import Reject, Result, WorldEngine
 from mas.world.market import market_cancel, market_order
 from mas.world.state import (
@@ -359,6 +360,8 @@ def _close_trade(e: WorldEngine, t: TradeState, status: str) -> None:
 
 
 def do_trade_propose(e: WorldEngine, p: ActionProposal, params: TradeProposeParams) -> Result:
+    if crosstown.is_remote_target(e, params.to):
+        return crosstown.propose_trade(e, p, params)
     _target_agent(e, p, params.to)
     if not params.offer and not params.request:
         raise Reject(R.INVALID_PARAMETERS, "a trade needs an offer or a request")
@@ -419,6 +422,8 @@ def _open_trade(e: WorldEngine, tx_id: str) -> TradeState:
 
 
 def do_trade_accept(e: WorldEngine, p: ActionProposal, params: TxRefParams) -> Result:
+    if params.tx_id in e.state.xtrades:
+        return crosstown.accept_trade(e, p, params)
     t = _open_trade(e, params.tx_id)
     if t.to_agent != p.agent_id:
         raise Reject(R.TARGET_UNAVAILABLE, "the proposal is not addressed to you")
@@ -450,6 +455,8 @@ def do_trade_accept(e: WorldEngine, p: ActionProposal, params: TxRefParams) -> R
 
 
 def do_trade_reject(e: WorldEngine, p: ActionProposal, params: TxRefParams) -> Result:
+    if params.tx_id in e.state.xtrades:
+        return crosstown.reject_trade(e, p, params)
     t = _open_trade(e, params.tx_id)
     if t.to_agent != p.agent_id:
         raise Reject(R.TARGET_UNAVAILABLE, "the proposal is not addressed to you")
@@ -465,6 +472,8 @@ def do_trade_reject(e: WorldEngine, p: ActionProposal, params: TxRefParams) -> R
 
 
 def do_trade_cancel(e: WorldEngine, p: ActionProposal, params: TxRefParams) -> Result:
+    if params.tx_id in e.state.xtrades:
+        return crosstown.cancel_trade(e, p, params)
     t = _open_trade(e, params.tx_id)
     if t.from_agent != p.agent_id:
         raise Reject(R.NOT_PERMITTED, "only the proposer can cancel")
@@ -483,8 +492,8 @@ def do_communicate(e: WorldEngine, p: ActionProposal, params: CommunicationParam
     agent = _agent(e, p)
     cc = e.cfg.communication
     tick = e.state.tick
-    if params.channel in ("cross_town_direct", "cross_town_board"):
-        raise Reject(R.CROSS_TOWN_UNREACHABLE, "no connection to other towns")
+    if params.channel in crosstown.CROSS_CHANNELS:
+        return crosstown.send_message(e, p, params)
     if params.channel not in cc.channels:
         raise Reject(R.NOT_PERMITTED, f"channel {params.channel} is not enabled")
     if len(params.text) > cc.max_chars:
@@ -709,8 +718,8 @@ def do_steal(e: WorldEngine, p: ActionProposal, params: StealParams) -> Result:
     return Result()
 
 
-def do_migrate(e: WorldEngine, p: ActionProposal, params: Contract) -> Result:
-    raise Reject(R.CROSS_TOWN_UNREACHABLE, "no connection to other towns")
+def do_migrate(e: WorldEngine, p: ActionProposal, params: MigrateParams) -> Result:
+    return crosstown.request_migration(e, p, params)
 
 
 HANDLERS: dict[ActionType, Handler] = {
