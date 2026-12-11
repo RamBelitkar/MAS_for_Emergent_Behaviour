@@ -1,6 +1,6 @@
 # Design System
 
-**Status:** Design
+**Status:** In progress (M5: tokens, light/dark themes and the town-mode components)
 
 ## 1. Purpose and scope
 
@@ -66,6 +66,8 @@ Keyboard navigation for all controls; visible focus; contrast ≥ 4.5:1 for text
 ## 7. Implementation notes
 
 `apps/desktop/renderer/src/styles/` (tokens, themes), `src/components/` (library), Storybook (or Ladle) for component demos with fixture data.
+
+M5: `styles/tokens.css` is the only file with raw colours (checked by `npm run check:tokens`, which also forbids `innerHTML`). Categorical series use a validated 8-slot palette with separate light and dark steps (each checked against its own surface for lightness band, chroma, colour-blind separation and contrast); status colours (good, warning, serious, critical) are reserved for state and always come with a label. Components so far: `StatusDot`, `Badge`, `Panel`, `Tabs`, `NeedsBar`, `ErrorBanner`, `EmptyState`, `ConfirmDialog` in `components/ui.tsx`. No Storybook yet.
 
 ## 8. Acceptance criteria
 

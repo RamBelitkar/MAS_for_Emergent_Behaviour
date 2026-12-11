@@ -16,7 +16,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from mas.contracts.actions import ActionProposal, ActionType, Change, RejectionReason, parse_parameters
-from mas.contracts.agent import ObservationPacket
+from mas.contracts.agent import AgentBundle, ObservationPacket
 from mas.contracts.config import TownConfig
 from mas.contracts.events.catalogue import (
     ActionAccepted,
@@ -28,6 +28,7 @@ from mas.contracts.events.catalogue import (
 from mas.contracts.events.emitted import WORLD, Emitted, agent_actor, agent_subject
 from mas.contracts.events.envelope import Actor, Subject, Visibility
 from mas.contracts.ids import SIM_EPOCH_MS, ULID_RE, new_id
+from mas.contracts.net import CrossTownIn, CrossTownOut
 from mas.rng import make_rng
 from mas.world import clock
 from mas.world.state import Ledger, OutcomeNote, WorldState
@@ -66,6 +67,10 @@ class WorldEngine:
         self.dist = _all_pairs(cfg)
         self._buf: list[Emitted] = []
         self._tick_start_nodes: dict[str, int] = {}
+        # cross-town (M6): requests for the outbox, agents that arrived, set by the town runtime
+        self.outbound: list[CrossTownOut] = []
+        self.arrivals: list[AgentBundle] = []
+        self.simulation_id: str | None = None
 
     # ------------------------------------------------------------------ utilities
     def new_id(self, prefix: str) -> str:
@@ -92,6 +97,34 @@ class WorldEngine:
     def take(self) -> list[Emitted]:
         out, self._buf = self._buf, []
         return out
+
+    # ------------------------------------------------------------------ other towns (M6)
+    def take_outbound(self) -> list[CrossTownOut]:
+        out, self.outbound = self.outbound, []
+        return out
+
+    def take_arrivals(self) -> list[AgentBundle]:
+        out, self.arrivals = self.arrivals, []
+        return out
+
+    def set_link(self, town_id: str, connected: bool, tick: int) -> None:
+        from mas.world import crosstown
+
+        crosstown.set_link(self, town_id, connected, tick)
+
+    def publish_news(self, events: list[Emitted]) -> None:
+        """Queue public news about this tick's events for linked towns (README_STATE_SYNCHRONIZATION §2)."""
+        from mas.world import crosstown
+
+        crosstown.publish(self, events)
+
+    def receive(self, item: CrossTownIn, tick: int) -> list[Emitted]:
+        """Apply one inbound cross-town body (already verified and de-duplicated by the net node)."""
+        from mas.world import crosstown
+
+        self.state.tick = tick
+        crosstown.receive(self, item)
+        return self._with_relationships(self.take())
 
     @property
     def tpd(self) -> int:
@@ -142,7 +175,7 @@ class WorldEngine:
         social = self._social_options(agent_id)
         out: list[ActionType] = []
         for a in sorted(self.enabled, key=lambda x: x.value):
-            if a is ActionType.MIGRATE_REQUEST:
+            if a is ActionType.MIGRATE_REQUEST and not self._may_migrate():
                 continue
             if a.value.startswith(("institution.", "governance.")) and a not in social:
                 continue
@@ -154,6 +187,13 @@ class WorldEngine:
                 continue
             out.append(a)
         return out or [ActionType.WAIT]
+
+    def _may_migrate(self) -> bool:
+        from mas.world import crosstown
+
+        return self.cfg.sync.migration.enabled and any(
+            crosstown.reachable(self, t) for t in sorted(self.state.links)
+        )
 
     def _social_options(self, agent_id: str) -> set[ActionType]:
         from mas.world import institutions as im
@@ -287,6 +327,7 @@ class WorldEngine:
         if proposal is None:
             return
         outer, self._buf = self._buf, []
+        n_outbound = len(self.outbound)
         fees: list[tuple[Any, dict[str, int]]] = []
         try:
             self._check_common(proposal)
@@ -307,6 +348,7 @@ class WorldEngine:
             for rule, items in reversed(fees):  # refund fees taken before a rejected handler
                 self.ledger.move(f"institution:{rule.to}", f"agent:{proposal.agent_id}", items)
             self.ledger.take_changes()
+            del self.outbound[n_outbound:]
             self._buf = outer
             self.emit(
                 "world.action_rejected",

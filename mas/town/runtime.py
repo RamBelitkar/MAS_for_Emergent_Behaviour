@@ -20,10 +20,11 @@ import asyncio
 import hashlib
 import json
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from mas import __version__
 from mas.agents.mock import MockAgent, MockKnowledge
@@ -46,7 +47,10 @@ from mas.contracts.events.catalogue import (
     DecisionDeferred,
     DecisionLost,
     DecisionProposed,
+    EnvelopeDelivered,
     ObservationReceived,
+    PeerEvent,
+    RoundLagging,
     RunControl,
     TickAdvanced,
     TownStarted,
@@ -55,17 +59,22 @@ from mas.contracts.events.catalogue import (
 from mas.contracts.events.emitted import Emitted, agent_actor, agent_subject
 from mas.contracts.events.envelope import Actor
 from mas.contracts.ids import SIM_EPOCH_MS, new_id
+from mas.contracts.net import CrossTownIn, MigrationBody
 from mas.models.router import AdapterFactory, ModelRouter
 from mas.rng import make_rng
-from mas.storage.store import CheckpointRow, RunRow, StoreError, TownStore
+from mas.storage.store import CheckpointRow, OutboxRow, ProcessedRow, RunRow, StoreError, TownStore
 from mas.world.actions import STRUCTURES
 from mas.world.engine import WorldEngine
 from mas.world.setup import SetupError, build_initial_state
 from mas.world.state import WorldState
 
+if TYPE_CHECKING:
+    from mas.net.node import NetNode
+
 RunState = Literal["created", "running", "paused", "stopping", "stopped", "failed"]
 OPERATOR = Actor(kind="operator")
 TOWN = Actor(kind="town")
+NET = Actor(kind="network")
 URGENT_NEEDS = ("food", "rest")
 PROVIDERS_WITH_ADAPTER = {"ollama", "openai_compat", "mock"}
 
@@ -151,6 +160,12 @@ class TownRuntime:
         self.writer: EventWriter
         self.agents: dict[str, MockAgent] = {}
         self.agent_runtime: AgentRuntime | None = None
+        # M5/M6: network node, commit listeners (local API stream), watchdog alerts
+        self.net: NetNode | None = None
+        self._processed: list[CrossTownIn] = []
+        self.on_commit: list[Callable[[list[EventEnvelope], int], None]] = []
+        self.alerts: list[Emitted] = []
+        self.last_tick_at = time.monotonic()
 
     @property
     def is_llm(self) -> bool:
@@ -262,6 +277,7 @@ class TownRuntime:
         if kind not in ("mock", "llm"):
             raise SetupError(f"agent_kind {kind!r} is not supported by the town runtime")
         self.engine = WorldEngine(self.cfg, state, self.seed)
+        self.engine.simulation_id = self.simulation_id
         self.scheduler = Scheduler(self.cfg.scheduler, self.cfg.agent_runtime, self.seed, self.town_id, sched)
         if kind == "mock":
             self.agents = {
@@ -366,9 +382,110 @@ class TownRuntime:
             snap["agents"] = self.agent_runtime.snapshot()
         return snap
 
+    # ------------------------------------------------------------------ other towns (M6)
+    def attach_net(self, node: NetNode) -> None:
+        if self.cfg.distributed.time_mode == "lockstep_global":
+            raise SetupError("distributed.time_mode lockstep_global needs the run controller (M8)")
+        self.net = node
+
+    def _network_in(self, t: int) -> list[Emitted]:
+        """Link changes, network events and inbound envelopes due at this tick (README_TOWN_RUNTIME §4)."""
+        assert self.net is not None
+        out: list[Emitted] = []
+        for town, up in self.net.take_link_changes():
+            out.append(
+                Emitted(
+                    "network.peer_connected" if up else "network.peer_disconnected",
+                    PeerEvent(peer_town_id=town),
+                    actor=NET,
+                )
+            )
+            self.engine.set_link(town, up, t)
+        out += self.net.take_events()
+        for item in self.net.due(t):
+            out.append(
+                Emitted(
+                    "network.envelope_delivered",
+                    EnvelopeDelivered(
+                        envelope_id=item.envelope_id,
+                        from_town=item.from_town,
+                        kind=item.kind,
+                        idempotency_key=item.idempotency_key,
+                        sender_tick=item.sender_tick,
+                        body=item.body,
+                    ),
+                    actor=NET,
+                    visibility="observer",
+                )
+            )
+            out += self.engine.receive(item, t)
+            self._processed.append(item)
+        return out
+
+    def _arrive(self, bundle: Any, tick: int) -> None:
+        aid = bundle.identity.agent_id
+        self.scheduler.register(aid, tick)
+        if self.agent_runtime is None:
+            self.agents[aid] = MockAgent(self._knowledge(aid), bundle.traits)
+        else:
+            profile = self.engine.state.agents[aid].identity.model_profile_id
+            self.agent_runtime.import_agent(bundle, profile, tick)
+
+    def _cross_town_commit(self, tick: int) -> tuple[list[OutboxRow], list[ProcessedRow], list[CrossTownIn]]:
+        """Arrivals join the scheduler; requests become signed outbox rows in this tick's transaction."""
+        engine = self.engine
+        for bundle in engine.take_arrivals():
+            self._arrive(bundle, tick)
+        outs = engine.take_outbound()
+        for i, o in enumerate(outs):
+            if o.kind != "migration" or o.body.get("step") != "commit":
+                continue
+            body = MigrationBody.model_validate(o.body)
+            self.agents.pop(body.agent_id, None)
+            if self.agent_runtime is not None and body.bundle is not None:
+                bundle = self.agent_runtime.export_agent(body.agent_id, body.bundle)
+                outs[i] = o.model_copy(
+                    update={"body": body.model_copy(update={"bundle": bundle}).model_dump(mode="json")}
+                )
+        items, self._processed = self._processed, []
+        if self.net is None:
+            return [], [], items
+        return self.net.prepare(outs, tick, self.writer.lamport), self.net.processed_rows(items, tick), items
+
+    async def _round_barrier(self) -> None:
+        """``round_sync``: wait until connected neighbours reached this round end, or time out (§3)."""
+        assert self.net is not None
+        self.net.announce()
+        started = time.monotonic()
+        timeout = self.cfg.distributed.round_timeout_s
+        while not self._stop:
+            behind = sorted(t for t, rt in self.net.peer_ticks().items() if rt is None or rt < self.tick)
+            if not behind:
+                return
+            waited = time.monotonic() - started
+            if waited > timeout:
+                self.alerts.append(
+                    Emitted(
+                        "sync.round_lagging",
+                        RoundLagging(
+                            round=self.tick // self.cfg.simulation.ticks_per_round,
+                            waited_s=round(waited, 3),
+                            lagging_towns=behind,
+                        ),
+                        actor=TOWN,
+                        visibility="observer",
+                    )
+                )
+                return
+            await asyncio.sleep(0.05)
+
     def _commit(self, *, checkpoint: bool = False) -> None:
         tick = self.tick
         cp: CheckpointRow | None = None
+        if self.alerts:
+            self._pending += self.alerts
+            self.alerts = []
+        outbox, processed, delivered = self._cross_town_commit(tick)
         snap = self.snapshot()
         state_hash = snapshot_hash(snap)
         if checkpoint:
@@ -410,8 +527,15 @@ class TownRuntime:
             cp,
             memories,
             vectors,
+            outbox,
+            processed,
         )
         self._pending = []
+        if self.net is not None:
+            self.net.committed()
+            self.net.acknowledge(delivered)
+        for listener in self.on_commit:
+            listener(envelopes, tick)
 
     def _flags(self) -> tuple[list[str], list[str]]:
         threshold = self.cfg.scheduler.urgent_need_threshold
@@ -483,6 +607,8 @@ class TownRuntime:
         ar = self.agent_runtime
         out = self._pending
         out += engine.advance(t)
+        if self.net is not None:
+            out += self._network_in(t)
         if ar is not None:
             out += ar.on_tick(t)
         available, urgent = self._flags()
@@ -536,6 +662,7 @@ class TownRuntime:
                     out.append(self._proposed(proposal, result.prompt_version, result.latency_ms))
                     proposals.append(proposal)
         out += self.engine.resolve(proposals, t)
+        self.engine.publish_news(out)
 
         wake_types = self.scheduler.wake_on()
         self.scheduler.wake(
@@ -644,8 +771,18 @@ class TownRuntime:
             await self._resume.wait()
             if self._stop:
                 break
+            if (
+                self.net is not None
+                and self.cfg.distributed.time_mode == "round_sync"
+                and self.tick > 0
+                and self.tick % self.cfg.simulation.ticks_per_round == 0
+            ):
+                await self._round_barrier()
+                if self._stop:
+                    break
             started = time.monotonic()
             await self.astep()
+            self.last_tick_at = time.monotonic()
             wait = pace_ms / 1000 - (time.monotonic() - started)
             await asyncio.sleep(max(0.0, wait))
         await self.astop("max_ticks reached" if not self._stop else "stop requested")

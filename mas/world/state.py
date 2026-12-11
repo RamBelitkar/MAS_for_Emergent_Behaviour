@@ -243,6 +243,47 @@ class RelationRecord(Contract):
     votes_opposed: int = 0
 
 
+class LinkState(Contract):
+    """The town's view of its link to another town (set from the net node's status, logged)."""
+
+    state: Literal["connected", "disconnected"]
+    since_tick: int
+    display_name: str | None = None
+
+
+class XTradeState(Contract):
+    """One side of a cross-town trade (README_STATE_SYNCHRONIZATION §4)."""
+
+    tx_id: str
+    role: Literal["initiator", "responder"]
+    peer_town: str
+    from_agent: str
+    to_agent: str
+    offer: dict[str, int]
+    request: dict[str, int]
+    status: Literal["proposed", "received", "accepted", "committed", "done", "aborted"]
+    expires_at_tick: int  # initiator: accept timeout; responder: time to answer
+    incoming: dict[str, int] = Field(default_factory=dict)  # imported items waiting in transit
+    deliver_at_tick: int | None = None
+    reason: str | None = None
+
+
+class MigrationState(Contract):
+    tx_id: str
+    role: Literal["origin", "destination"]
+    agent_id: str
+    peer_town: str
+    status: Literal["offered", "accepted", "committed", "done", "refused"]
+    expires_at_tick: int
+
+
+class RemoteView(Contract):
+    text: str
+    data: dict[str, Any] = Field(default_factory=dict)
+    as_of_tick: int
+    received_tick: int
+
+
 class WorldState(Contract):
     town_id: str
     tick: int = 0
@@ -267,6 +308,12 @@ class WorldState(Contract):
     gov_proposals: dict[str, GovProposalState] = Field(default_factory=dict)
     relations: dict[str, dict[str, RelationRecord]] = Field(default_factory=dict)
     rule_usage: dict[str, dict[str, list[int]]] = Field(default_factory=dict)  # rule -> agent -> ticks
+    # cross-town (M6)
+    links: dict[str, LinkState] = Field(default_factory=dict)
+    xtrades: dict[str, XTradeState] = Field(default_factory=dict)
+    migrations: dict[str, MigrationState] = Field(default_factory=dict)
+    remote_views: dict[str, dict[str, RemoteView]] = Field(default_factory=dict)  # town -> view
+    directory: dict[str, str] = Field(default_factory=dict)  # remote agent -> town it was last heard from
 
     # ------------------------------------------------------------------ helpers
     def qty(self, key: str, resource: str) -> int:

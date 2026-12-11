@@ -1,6 +1,6 @@
 # Visualisation
 
-**Status:** Design
+**Status:** In progress (M5: town map, line chart, relationship graph; observer charts in M7)
 
 ## 1. Purpose and scope
 
@@ -55,6 +55,8 @@ Static report figures: matplotlib (same colour tokens exported to a Python modul
 ## 6. Implementation notes
 
 `apps/desktop/renderer/src/components/viz/` — `LineChart`, `StackedArea`, `Lorenz`, `DepthChart`, `ForceGraph`, `TownMap`, `Timeline`, `EvidenceChain`. `analysis/figures.py` for static equivalents.
+
+M5: plain SVG, no chart library. `TownMap` (locations at their layout coordinates, roads, agents as dots around their location, hover details, click to select), `LineChart` (2 px lines, one y-axis, crosshair + tooltip, legend for ≥ 2 series, end labels for ≤ 4, table view), `ForceGraph` (spring layout seeded from the previous positions, recomputed at most once per second, edge width = interaction count, selection highlight). `StackedArea`, `Lorenz`, `DepthChart`, `EvidenceChain` belong to the observer dashboard (M7).
 
 ## 7. Acceptance criteria
 

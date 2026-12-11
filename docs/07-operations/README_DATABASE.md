@@ -1,6 +1,6 @@
 # Database
 
-**Status:** In progress (M2: town store; observer store in M7)
+**Status:** In progress (M2 town store; M6 outbox and inbox tables, schema v3; observer store in M7)
 
 ## 1. Purpose and scope
 
@@ -95,7 +95,8 @@ The town store is deliberately smaller than §3 until queries need more:
 - `checkpoints`: checkpoint id, tick, `town_sequence`, state hash and the snapshot inline.
 - `memories` (M3): one row per memory record (`memory_id`, `agent_id`, `tick`, `archived`, record JSON) and `memory_vectors` (`vector_id`, `memory_id`, `dim`, float32 blob). Changed rows are upserted in the tick's transaction; archived memories stay for research.
 - The snapshot holds world, scheduler and (M3, LLM runs) the agent runtime state: minds (beliefs, goals, plan, assessments), decisions in flight, profile backoff.
-- Python's `sqlite3` (WAL, `synchronous=NORMAL`) instead of SQLAlchemy/Alembic; a `meta.schema_version` row (now 2) guards against opening a store written by an incompatible version. Version-1 stores are upgraded in place (new tables only) when opened for writing.
+- Python's `sqlite3` (WAL, `synchronous=NORMAL`) instead of SQLAlchemy/Alembic; a `meta.schema_version` row (now 2) guards against opening a store written by an incompatible version. Version-1 and 2 stores are upgraded in place (new tables only) when opened for writing.
+- M6 (schema version 3): `outbox` (`envelope_id`, `to_town`, `link_seq`, `kind`, `idempotency_key`, signed envelope JSON, `created_tick`, `acked`) written in the tick's transaction, and `inbox_processed` (`from_town`, `idempotency_key`, `link_seq`, `envelope_id`, `processed_tick`) with a unique key per (from town, idempotency key) — the duplicate filter of [README_FAULT_TOLERANCE](../04-network/README_FAULT_TOLERANCE.md) §4. Read helpers for the local API: paged events by sequence and type, recent events, event counts.
 
 The per-entity current-state tables of §3, SQLAlchemy Core and Alembic migrations are added when the local API (M5) and the observer (M7) need indexed queries; they will be projections of the snapshot and the event log, so no data is lost by starting small.
 

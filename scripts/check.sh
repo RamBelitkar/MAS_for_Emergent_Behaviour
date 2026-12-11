@@ -10,4 +10,9 @@ echo "== mypy";         "$PY" -m mypy mas
 echo "== pytest";       "$PY" -m pytest "$@"
 echo "== schema export"; "$PY" -m mas.contracts export-schema --out build/json-schema >/dev/null
 echo "== config check"; "$PY" -m mas.config check configs/experiments/dev-smoke.yaml >/dev/null
+if [ -d apps/desktop/node_modules ]; then
+  echo "== desktop app"; (cd apps/desktop && npm run --silent check >/dev/null)
+else
+  echo "== desktop app: skipped (run npm install in apps/desktop)"
+fi
 echo "All checks passed."

@@ -17,9 +17,19 @@ from mas.contracts.agent import (
     ObservationPacket,
     RelationshipAssessment,
 )
-from mas.contracts.api import ControlCommand, StreamMessage, TownStatus
+from mas.contracts.api import (
+    AgentDetail,
+    AgentSummary,
+    ControlCommand,
+    EventsPage,
+    LocalMetrics,
+    StreamMessage,
+    TownStatus,
+    WorldView,
+)
 from mas.contracts.config import ExperimentConfig, ModelProfile, ObserverConfig, TownConfig
 from mas.contracts.events import EVENT_TYPES, EventEnvelope
+from mas.contracts.net import NetEnvelope
 
 CONTRACTS: dict[str, type[BaseModel]] = {
     "ActionRequest": ActionRequest,
@@ -35,6 +45,12 @@ CONTRACTS: dict[str, type[BaseModel]] = {
     "TownStatus": TownStatus,
     "ControlCommand": ControlCommand,
     "StreamMessage": StreamMessage,
+    "AgentSummary": AgentSummary,
+    "AgentDetail": AgentDetail,
+    "WorldView": WorldView,
+    "LocalMetrics": LocalMetrics,
+    "EventsPage": EventsPage,
+    "NetEnvelope": NetEnvelope,
     "TownConfig": TownConfig,
     "ModelProfile": ModelProfile,
     "ExperimentConfig": ExperimentConfig,

@@ -1,5 +1,6 @@
 # Development town c: mock agents on localhost (README_DEPLOYMENT §10).
-# The public keys are placeholders until 'python -m mas.keys' exists (M6).
+# Keys: `python -m mas.keys new --id town-X` (or `python -m mas.dev up`, which creates missing ones)
+# writes keys/town-X.ed25519 (private) and keys/town-X.pub, read here through "ed25519:file:".
 town:
   town_id: town-c
   display_name: Calder
@@ -11,5 +12,9 @@ network:
   listen: { host: 127.0.0.1, port: 8203 }
   topology: full_mesh
   peers:
-    - { town_id: town-a, url: "ws://127.0.0.1:8201", public_key: "ed25519:PLACEHOLDER-town-a" }
-    - { town_id: town-b, url: "ws://127.0.0.1:8202", public_key: "ed25519:PLACEHOLDER-town-b" }
+    - { town_id: town-a, url: "ws://127.0.0.1:8201", public_key: "ed25519:file:keys/town-a.pub" }
+    - { town_id: town-b, url: "ws://127.0.0.1:8202", public_key: "ed25519:file:keys/town-b.pub" }
+security:
+  identity_key: keys/town-c.ed25519
+communication:
+  channels: [direct, local, group, town_board, cross_town_direct, cross_town_board]

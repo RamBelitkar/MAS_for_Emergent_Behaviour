@@ -580,7 +580,7 @@ class ModelProfile(Contract):
 # ---------------------------------------------------------------- network / distributed
 class Peer(Contract):
     town_id: TownId
-    url: Annotated[str, Field(pattern=r"^wss?://\S+$")]
+    url: Annotated[str, Field(pattern=r"^wss?://\S+$")] | None = None  # None: found by mDNS
     public_key: PublicKey
 
 
@@ -630,6 +630,16 @@ class NetworkSection(Contract):
     reorder_window: PosInt = 50
     road_closed_after: PosInt = 20
     max_envelope_bytes: PosInt = 65536
+
+    @model_validator(mode="after")
+    def _static_peers_have_urls(self) -> NetworkSection:
+        if self.discovery == "static":
+            missing = [p.town_id for p in self.peers if p.url is None]
+            if missing:
+                raise ValueError(
+                    f"discovery: static needs a url for every peer (missing: {', '.join(missing)})"
+                )
+        return self
 
 
 class TlsFiles(Contract):

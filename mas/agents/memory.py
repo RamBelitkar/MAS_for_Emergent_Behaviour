@@ -137,6 +137,12 @@ class MemorySystem:
             if m.embedding_ref and m.embedding_ref in vectors:
                 b.vectors[m.memory_id] = vectors[m.embedding_ref]
 
+    def adopt(self, records: Iterable[MemoryRecord]) -> None:
+        """Memories that arrived with a migrating agent: kept and written at the next commit."""
+        for m in records:
+            self.bank(m.agent_id).records[m.memory_id] = m
+            self._dirty.add((m.agent_id, m.memory_id))
+
     def take_dirty(self) -> tuple[list[MemoryRecord], list[tuple[str, str, bytes]]]:
         """Changed records and new vectors ``(vector_id, memory_id, float32 bytes)`` since the last call."""
         recs = [self.banks[a].records[m] for a, m in sorted(self._dirty)]

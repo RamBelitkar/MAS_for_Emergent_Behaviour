@@ -17,6 +17,7 @@ from mas.config.loader import ResolvedTown
 from mas.contracts.actions import ActionProposal
 from mas.contracts.events import EventEnvelope
 from mas.contracts.events.emitted import Emitted
+from mas.contracts.net import CrossTownIn
 from mas.storage.store import StoreError, TownStore
 from mas.world.engine import WorldEngine
 from mas.world.state import WorldState
@@ -35,8 +36,9 @@ RUNTIME_TYPES = {
     "agent.goal_completed",
     "agent.goal_abandoned",
     "relationship.assessment_updated",
+    "sync.round_lagging",
 }
-RUNTIME_DOMAINS = ("town.", "run.", "memory.", "model.")
+RUNTIME_DOMAINS = ("town.", "run.", "memory.", "model.", "network.")
 
 
 @dataclass
@@ -99,6 +101,7 @@ def verify(store: TownStore, resolved: ResolvedTown, from_tick: int | None = Non
 
     state = WorldState.model_validate(start.snapshot["world"])
     engine = WorldEngine(resolved.config, state, run.seed)
+    engine.simulation_id = run.simulation_id
     by_tick: dict[int, list[EventEnvelope]] = defaultdict(list)
     for env in store.events(after_seq=start.town_sequence):
         by_tick[env.simulation_tick].append(env)
@@ -111,7 +114,20 @@ def verify(store: TownStore, resolved: ResolvedTown, from_tick: int | None = Non
         for env in logged:
             # an observation consumes messages and outcomes when it is built; an LLM decision
             # based on it may be submitted ticks later (free-running clock)
-            if env.event_type == "agent.observation_received" and env.subject is not None:
+            if env.event_type in ("network.peer_connected", "network.peer_disconnected"):
+                engine.set_link(env.payload["peer_town_id"], env.event_type == "network.peer_connected", t)
+            elif env.event_type == "network.envelope_delivered":
+                p = env.payload
+                item = CrossTownIn(
+                    from_town=p["from_town"],
+                    kind=p["kind"],
+                    idempotency_key=p["idempotency_key"],
+                    envelope_id=p["envelope_id"],
+                    sender_tick=p["sender_tick"],
+                    body=p["body"],
+                )
+                regenerated += engine.receive(item, t)
+            elif env.event_type == "agent.observation_received" and env.subject is not None:
                 obs = engine.observe(env.subject.id)
                 regenerated += engine.consume_observation(env.subject.id, obs)
             elif env.event_type == "agent.decision_proposed":

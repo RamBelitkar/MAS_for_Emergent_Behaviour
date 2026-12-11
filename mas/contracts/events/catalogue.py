@@ -550,6 +550,23 @@ class RemoteViewUpdated(Payload):
     as_of_tick: NonNegInt
 
 
+class EnvelopeDelivered(Payload):
+    """An inbound cross-town envelope handed to the World Engine; replay re-feeds it."""
+
+    envelope_id: EnvelopeId
+    from_town: TownId
+    kind: Literal["communication", "trade", "migration", "news"]
+    idempotency_key: str
+    sender_tick: NonNegInt
+    body: dict[str, Any]
+
+
+class RoundLagging(Payload):
+    round: NonNegInt
+    waited_s: float = Field(ge=0)
+    lagging_towns: list[TownId] = Field(min_length=1)
+
+
 # ---------------------------------------------------------------- model / observer / mitigation
 class ModelCallCompleted(Payload):
     agent_id: AgentId | None = None
@@ -725,7 +742,9 @@ EVENT_TYPES: dict[str, type[Payload]] = {
     "network.envelope_rejected": EnvelopeRejected,
     "network.partition_detected": PartitionDetected,
     "network.reconciled": Reconciled,
+    "network.envelope_delivered": EnvelopeDelivered,
     "sync.remote_view_updated": RemoteViewUpdated,
+    "sync.round_lagging": RoundLagging,
     # model / observer / mitigation
     "model.call_completed": ModelCallCompleted,
     "model.endpoint_unavailable": EndpointUnavailable,
