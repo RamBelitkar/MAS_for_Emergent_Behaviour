@@ -46,6 +46,7 @@ One definition for every term used across the documentation. When another docume
 | **Memory** | A stored record of an experience, fact, or social history. See [README_AGENT_MEMORY](../02-agents/README_AGENT_MEMORY.md). |
 | **Role / capability profile** | A starting set of skills and permitted actions (`role_id`). Not a script. |
 | **Subagent** | An internal helper call (planner, summariser…) made on behalf of one agent. It has no identity of its own. |
+| **Agent vocabulary** | The neutral names agents see for mechanics whose internal names are outcome words: `group.*` for `institution.*` actions, `proposal.make`/`proposal.vote` for `governance.*`, `no_objection` for `consensus` (`mas/contracts/vocabulary.py`). |
 | **Model profile** | A named configuration of a model and its inference settings (`model_profile_id`). |
 | **Open-weight model** | A language model whose weights can be downloaded and run locally (Qwen3, Gemma 3, DeepSeek-R1, Phi-4, Mistral). The only kind used; see [README_OPEN_MODELS](../02-agents/README_OPEN_MODELS.md). |
 | **Thinking (reasoning) mode** | Reasoning text a model writes before its answer (`<think>…</think>`). Set per profile (`thinking: off/on/default`); the text is stripped and never stored, only its token count. |

@@ -1,0 +1,23 @@
+# Qwen 3.5 9B (2026): about 6.6 GB download; needs an 8 GB GPU.
+# Extra profile: listed by `python -m mas.models list`, not chosen by `pull --recommended`.
+# Install: ollama pull qwen3.5:9b   (or: python -m mas.models pull qwen3.5-9b)
+model_profile:
+  id: qwen3.5-9b
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: qwen3.5:9b
+  family: qwen3.5
+  params_b: 9.0
+  license: "Apache-2.0"
+  vram_gb: 8.0
+  tier: extra
+  thinking: "off"
+  temperature: 0.7
+  top_p: 0.9
+  max_output_tokens: 800
+  context_window: 8192
+  timeout_s: 120
+  retries: 2
+  structured_output: json_schema
+  max_concurrency: 4

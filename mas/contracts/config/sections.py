@@ -568,6 +568,7 @@ class ModelProfile(Contract):
     params_b: float | None = Field(default=None, gt=0)
     license: str | None = None
     vram_gb: float | None = Field(default=None, gt=0)  # approximate need at the profile's context window
+    tier: Literal["core", "extra"] = "core"  # extra: listed, not chosen by `pull --recommended`
 
     @model_validator(mode="after")
     def _endpoint_needed(self) -> ModelProfile:

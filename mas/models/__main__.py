@@ -71,10 +71,10 @@ def fits(p: ModelProfile, vram: float | None) -> bool | None:
 
 
 def recommended(profiles: dict[str, ModelProfile], vram: float) -> list[str]:
-    """Per family the largest decision model that fits, plus every embedding profile."""
+    """Per family the largest core decision model that fits, plus every embedding profile."""
     best: dict[str, ModelProfile] = {}
     for p in profiles.values():
-        if p.role != "decision" or p.provider != "ollama" or not fits(p, vram):
+        if p.role != "decision" or p.provider != "ollama" or p.tier != "core" or not fits(p, vram):
             continue
         fam = p.family or p.id
         if fam not in best or (p.vram_gb or 0) > (best[fam].vram_gb or 0):
@@ -86,7 +86,7 @@ def recommended(profiles: dict[str, ModelProfile], vram: float) -> list[str]:
 def cmd_list(profiles: dict[str, ModelProfile], vram: float | None) -> int:
     print(f"GPU memory: {f'{vram:.1f} GB' if vram else 'unknown (use --vram)'}")
     cols = f"{'profile':<17}{'model':<20}{'family':<13}{'size':>6} {'VRAM':>6}  "
-    head = cols + f"{'fits':<5}{'thinking':<9}license"
+    head = cols + f"{'fits':<5}{'thinking':<9}{'tier':<6}license"
     print(head)
     print("-" * len(head))
     for p in sorted(profiles.values(), key=lambda p: (p.role != "decision", p.family or "", p.params_b or 0)):
@@ -99,7 +99,7 @@ def cmd_list(profiles: dict[str, ModelProfile], vram: float | None) -> int:
         think = p.thinking if p.role == "decision" else "-"
         print(
             f"{p.id:<17}{p.model:<20}{(p.family or '-'):<13}{size:>6} {need:>6}  "
-            f"{mark:<5}{think:<9}{p.license or '-'}"
+            f"{mark:<5}{think:<9}{p.tier:<6}{p.license or '-'}"
         )
     if vram:
         print("\nrecommended for this GPU: " + " ".join(recommended(profiles, vram)))

@@ -120,7 +120,7 @@ def test_ten_llm_agents_run_200_ticks_unattended(tmp_path):
         types[env.event_type] += 1
     proposed = by_type(store, "agent.decision_proposed")
     assert len({e.payload["proposal"]["agent_id"] for e in proposed}) == 10
-    assert all(e.payload["prompt_template_version"].startswith("decide-1") for e in proposed)
+    assert all(e.payload["prompt_template_version"].startswith("decide-2") for e in proposed)
     calls = by_type(store, "model.call_completed")
     decision_calls = [c for c in calls if c.payload["purpose"] == "decision"]
     assert len(decision_calls) == len(proposed)  # one call per decision when the output is valid
@@ -401,7 +401,7 @@ def test_subagent_mode_one_proposal_per_cycle(tmp_path):
         "subagent:actor",
     } <= purposes
     proposed = by_type(store, "agent.decision_proposed")
-    assert proposed and all(e.payload["prompt_template_version"].startswith("subagents-1") for e in proposed)
+    assert proposed and all(e.payload["prompt_template_version"].startswith("subagents-2") for e in proposed)
     observed = by_type(store, "agent.observation_received")
     assert len(proposed) + len(by_type(store, "agent.decision_lost")) == len(observed)
     store.close()

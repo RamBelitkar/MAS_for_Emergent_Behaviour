@@ -32,7 +32,7 @@ def test_strip_thinking():
 
 def test_catalogue_has_the_open_families_with_metadata():
     decision = {p.id: p for p in PROFILES.values() if p.role == "decision" and p.provider != "mock"}
-    assert {p.family for p in decision.values()} == FAMILIES
+    assert {p.family for p in decision.values() if p.tier == "core"} == FAMILIES
     for pid, p in decision.items():
         assert p.provider == "ollama" and p.license and p.params_b and p.vram_gb, pid
         assert p.thinking in ("default", "off", "on"), pid  # YAML on/off must stay strings
@@ -79,6 +79,12 @@ def test_openai_compat_thinking_switch():
     p = PROFILES["qwen3-8b"].model_copy(update={"provider": "openai_compat", "endpoint": "http://vllm.test"})
     res = asyncio.run(OpenAICompatAdapter(p, httpx.MockTransport(handler)).generate(_req()))
     assert seen["body"]["chat_template_kwargs"] == {"enable_thinking": False} and res.text == "{}"
+
+
+def test_extra_profiles_are_listed_but_never_recommended():
+    extra = {pid for pid, p in PROFILES.items() if p.tier == "extra"}
+    assert {"qwen3.5-9b", "gpt-oss-20b", "olmo3-7b"} <= extra
+    assert not extra & set(cli.recommended(PROFILES, 80))
 
 
 def test_recommended_models_fit_the_gpu():

@@ -1,6 +1,6 @@
 # Power and Influence
 
-**Status:** Design
+**Status:** In progress (M4: economic, political and social concentration from world snapshots, shown by `--report`; influence indicators and informational power in M7)
 
 ## 1. Purpose and scope
 
@@ -50,12 +50,20 @@ All `economy.*`, `trade.*`, `governance.*`, `institution.*`, `communication.*`, 
 
 ## 8. Implementation notes
 
-Power is computed only in the observer: `mas/observer/metrics/power.py`. Towns compute a reduced local version for the town dashboard (`/metrics/local`) that is not visible to agents.
+Power is computed only in the observer: `mas/observer/metrics/power.py`. It reads a world snapshot as plain JSON, never live state. Implemented in M4:
+- **economic**: holdings valued in coins (median last market price per resource, 1 coin when never traded); per-resource concentration of holdings;
+- **political**: offices held + active institutions proposed + proposals passed;
+- **social**: number of distinct others who completed an exchange, gave or received a gift, or voted the same way with the agent (in-degree);
+- Gini, HHI (`> 0.25` flagged), top-1/top-3 share per form, and top-3 overlap across forms.
+
+`python -m mas.town --report` prints them for the last saved state, labelled observer-side. Towns compute nothing for agents. Informational power and the influence indicators of §4 need event windows and arrive with the observer (M7).
 
 ## 9. Acceptance criteria
 
 - On a planted scenario where one mock agent buys all tools, economic HHI for tools rises above threshold and the detector reports it.
 - On a uniform random mock population, concentration indices stay within the bounds expected by chance (estimated by simulation).
+
+Both tested in `tests/unit/test_power_metrics.py` (holdings HHI; the detector itself is M7).
 
 ## 10. Open questions
 

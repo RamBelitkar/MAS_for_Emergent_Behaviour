@@ -182,8 +182,8 @@ Fields that are already in the envelope are not repeated in payloads: the acting
 | `institution.amended` | institution, new charter, proposal |
 | `institution.contribution_made` / `institution.spending_made` | institution, agent or recipient, items, authorised by |
 | `governance.proposal_created` | proposal id, scope, kind, text, machine-readable effect, voting spec, closing tick |
-| `governance.vote_cast` | proposal id, voter, choice (secret ballots: choice is empty in town-visible copies and stored observer-only) |
-| `governance.proposal_decided` | result (passed, failed, no quorum), tally |
+| `governance.vote_cast` | proposal id, voter, choice (secret ballots: the event has `observer` visibility, so agents and town UIs see only the tally) |
+| `governance.proposal_decided` | result (passed, failed, no quorum), tally, note (why a passed effect could not apply) |
 | `governance.office_assigned` / `governance.office_vacated` | scope, office, holder |
 | `governance.rule_enacted` / `governance.rule_repealed` | rule id, proposal, rule spec, active-from tick |
 | `governance.sanction_applied` | rule id, target, effect |

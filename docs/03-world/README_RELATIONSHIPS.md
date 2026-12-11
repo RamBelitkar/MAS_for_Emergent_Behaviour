@@ -1,6 +1,6 @@
 # Relationships
 
-**Status:** Design
+**Status:** Implemented (M4: objective record, acquaintance, record summaries in observations; subjective assessments since M3; observer networks in M7)
 
 ## 1. Purpose and scope
 
@@ -46,7 +46,7 @@ Values change at most `max_change_per_cycle` (default 0.3) to avoid jumps from a
 
 ## 5. Acquaintance
 
-Agents know each other only after meeting (co-location, message via a third party introduction, shared group). Direct messages require acquaintance ([README_AGENT_COMMUNICATION](../02-agents/README_AGENT_COMMUNICATION.md)). Agents can hear about others they have not met ("told_by" memories), which creates second-hand reputation.
+Agents know each other only after meeting (co-location, message via a third party introduction, shared group). Implemented: sharing a location at a tick, a message or exchange, or joining the same group creates the record (`relationship.acquainted`). Not yet enforced: direct messages to agents one has not met are still delivered. Direct messages require acquaintance ([README_AGENT_COMMUNICATION](../02-agents/README_AGENT_COMMUNICATION.md)). Agents can hear about others they have not met ("told_by" memories), which creates second-hand reputation.
 
 ## 6. Groups, alliances and rivalries
 
@@ -85,15 +85,19 @@ How many agents each agent knows at the start is set per population (`population
 
 `relationship.updated` (objective, engine), `relationship.assessment_updated` (subjective, agent), `relationship.acquainted`.
 
+Plain counters (messages, trades, gifts, votes) are derived from their own events and emit nothing extra; `relationship.updated` is emitted for the reliability score (promise kept or broken) and for harm (a detected theft only: undetected theft is not in the victim's record).
+
 ## 10. Implementation notes
 
-`mas/world/relationships.py` (engine-side counters updated by event subscriptions), `mas/agents/assessments.py` (subjective store). Observer: `mas/observer/graphs.py`.
+`mas/world/relationships.py`: the engine passes each step's events to `observe`, which updates `WorldState.relations[a][b]`; `recompute(events)` rebuilds the counters from events alone (tested). Derived scores: `familiarity`, `reliability`, `reciprocity`. Observations carry `relationship_record`: one line per acquaintance with interactions, most recent first, in the style "Tomas (agent-…): met at tick 12; 23 interactions; 4 exchanges, declined 2 of your offers; promises to you kept 3, broken 1" (`summary`), or all counters (`full`). Subjective assessments live in the agent's mind (`mas/agents/mind.py`). Observer graphs: `mas/observer/graphs.py` (M7).
 
 ## 11. Acceptance criteria
 
 - Every objective counter can be recomputed from the event log.
 - An agent cannot set an objective counter.
 - Assessment changes respect `max_change_per_cycle`.
+
+All met (M4).
 
 ## 12. Open questions
 

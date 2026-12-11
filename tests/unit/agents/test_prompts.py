@@ -6,6 +6,7 @@ import json
 import re
 
 from mas.agents import personality, prompts, subagents
+from mas.contracts import vocabulary
 from mas.contracts.actions import ActionType
 from mas.contracts.agent import KnowledgeView, MindState, Traits
 from mas.models.adapters.mock import json_block
@@ -74,7 +75,7 @@ def test_user_prompt_carries_parseable_observation_and_knowledge():
     user = prompts.decide_user_prompt(_knowledge(), [], MindState(agent_id=A1), obs)
     parsed = json_block(user, "observation")
     assert parsed["self"]["location"] == obs.self_view.location
-    assert parsed["permitted_actions"] == [a.value for a in obs.permitted_actions]
+    assert parsed["permitted_actions"] == [vocabulary.agent_action_name(a) for a in obs.permitted_actions]
     assert json_block(user, "knowledge")["home"] == "loc-homes"
     assert "Active goals: none" in user
 

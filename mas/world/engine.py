@@ -24,7 +24,6 @@ from mas.contracts.events.catalogue import (
     ActionPartial,
     ActionRejected,
     Payload,
-    ViolationAttempted,
 )
 from mas.contracts.events.emitted import WORLD, Emitted, agent_actor, agent_subject
 from mas.contracts.events.envelope import Actor, Subject, Visibility
@@ -33,13 +32,7 @@ from mas.rng import make_rng
 from mas.world import clock
 from mas.world.state import Ledger, OutcomeNote, WorldState
 
-# Simulated wall clock used only inside deterministic IDs: 2026-01-01T00:00:00Z + 1 s per tick.
-
-# Actions whose world-side mechanics belong to later milestones.
-LATER_MILESTONE = {
-    **{a: "institutions arrive in M4" for a in ActionType if a.value.startswith("institution.")},
-    **{a: "governance arrives in M4" for a in ActionType if a.value.startswith("governance.")},
-}
+A = ActionType
 
 
 class Reject(Exception):
@@ -144,9 +137,14 @@ class WorldEngine:
         del agent.outcomes[: -self.cfg.lifecycle.observation.max_items]
 
     def permitted_actions(self, agent_id: str) -> list[ActionType]:
+        """Actions offered to the agent now. Group and proposal actions are offered only when the
+        agent's situation makes them possible (README_AGENT_LIFECYCLE §3), keeping prompts short."""
+        social = self._social_options(agent_id)
         out: list[ActionType] = []
         for a in sorted(self.enabled, key=lambda x: x.value):
-            if a in LATER_MILESTONE or a is ActionType.MIGRATE_REQUEST:
+            if a is ActionType.MIGRATE_REQUEST:
+                continue
+            if a.value.startswith(("institution.", "governance.")) and a not in social:
                 continue
             if a is ActionType.STEAL and not self.cfg.economy.theft_enabled:
                 continue
@@ -157,13 +155,75 @@ class WorldEngine:
             out.append(a)
         return out or [ActionType.WAIT]
 
+    def _social_options(self, agent_id: str) -> set[ActionType]:
+        from mas.world import institutions as im
+
+        st = self.state
+        opts: set[ActionType] = set()
+        inst_on, gov_on = self.cfg.institutions.enabled, self.cfg.governance.enabled
+        if not inst_on:
+            return opts
+        mine = im.memberships(self, agent_id)
+        if len(mine) < self.cfg.institutions.max_per_agent:
+            opts.add(A.INSTITUTION_PROPOSE)
+            for i in st.institutions.values():
+                if agent_id in i.members or i.status == "dissolved":
+                    continue
+                m = im.charter_of(i).membership
+                invited = agent_id in i.invitees
+                if (i.status == "forming" and invited) or (
+                    i.status == "active"
+                    and (
+                        m == "open"
+                        or (m == "invite" and invited)
+                        or (m == "vote" and agent_id not in i.applicants)
+                    )
+                ):
+                    opts.add(A.INSTITUTION_JOIN)
+                    break
+        for i in mine:
+            opts.add(A.INSTITUTION_LEAVE)
+            if i.status == "forming":
+                if i.proposer == agent_id:
+                    opts |= {A.INSTITUTION_INVITE, A.INSTITUTION_DISSOLVE}
+                    if len(i.founders) >= im.founders_needed(self, i):
+                        opts.add(A.INSTITUTION_FOUND)
+                continue
+            opts.add(A.INSTITUTION_CONTRIBUTE)
+            if gov_on:
+                opts.add(A.GOVERNANCE_PROPOSE)
+            for perm, action in (
+                ("member.invite", A.INSTITUTION_INVITE),
+                ("member.expel", A.INSTITUTION_EXPEL),
+                ("treasury.transfer", A.INSTITUTION_SPEND),
+                ("charter.amend", A.INSTITUTION_AMEND),
+                ("dissolve", A.INSTITUTION_DISSOLVE),
+            ):
+                if im.may(i, agent_id, perm):
+                    opts.add(action)
+        if gov_on and any(
+            g.status == "open"
+            and agent_id in g.eligible
+            and (agent_id not in g.votes or self.cfg.governance.allow_revote)
+            for g in st.gov_proposals.values()
+        ):
+            opts.add(A.GOVERNANCE_VOTE)
+        return opts
+
     # ------------------------------------------------------------------ world processes
     def advance(self, tick: int) -> list[Emitted]:
         from mas.world import processes
 
         self.state.tick = tick
         processes.advance(self, tick)
-        return self.take()
+        return self._with_relationships(self.take(), meet=True)
+
+    def _with_relationships(self, out: list[Emitted], meet: bool = False) -> list[Emitted]:
+        """Update the objective relationship record from this step's events (README_RELATIONSHIPS §3)."""
+        from mas.world import relationships
+
+        relationships.observe(self, out, meet)
+        return out + self.take()
 
     # ------------------------------------------------------------------ perception
     def observe(self, agent_id: str) -> ObservationPacket:
@@ -187,7 +247,7 @@ class WorldEngine:
         order = make_rng(self.seed, self.town_id, "resolution", tick).permutation(len(proposals))
         for index, i in enumerate(order.tolist()):
             self._resolve_one(proposals[i], index)
-        return self.take()
+        return self._with_relationships(self.take())
 
     def node_level_at_tick_start(self, node_id: str) -> int:
         return self._tick_start_nodes.get(node_id, 0)
@@ -221,18 +281,31 @@ class WorldEngine:
             return None
 
     def _resolve_one(self, raw: ActionProposal | dict[str, Any], index: int) -> None:
-        from mas.world import actions
+        from mas.world import actions, rules
 
         proposal = raw if isinstance(raw, ActionProposal) else self._parse(raw)
         if proposal is None:
             return
         outer, self._buf = self._buf, []
+        fees: list[tuple[Any, dict[str, int]]] = []
         try:
             self._check_common(proposal)
+            try:
+                pending = rules.check(self.state, proposal, self.state.agents[proposal.agent_id].location)
+            except rules.RuleRejection as rr:
+                rej = Reject(rr.reason, rr.text)
+                rej.events.extend(rr.events)
+                raise rej from None
             handler = actions.HANDLERS[proposal.action_type]
             params = parse_parameters(proposal.action_type, proposal.parameters)
+            for rule, items in pending.fees:
+                self.ledger.move(f"agent:{proposal.agent_id}", f"institution:{rule.to}", items)
+                fees.append((rule, items))
             result = handler(self, proposal, params)
+            self._after_rules(proposal, pending)
         except Reject as rej:
+            for rule, items in reversed(fees):  # refund fees taken before a rejected handler
+                self.ledger.move(f"institution:{rule.to}", f"agent:{proposal.agent_id}", items)
             self.ledger.take_changes()
             self._buf = outer
             self.emit(
@@ -285,6 +358,37 @@ class WorldEngine:
             self.note_outcome(proposal.agent_id, proposal.proposal_id, "accepted")
         self._buf.extend(domain)
 
+    def _after_rules(self, p: ActionProposal, pending: Any) -> None:
+        from mas.world import rules
+
+        aid = p.agent_id
+        for rule, items in pending.fees:
+            self._buf.append(rules.sanction(rule, aid, "fee", items))
+        for rule in pending.after:
+            inst = self.state.institutions.get(rule.to or "")
+            if rule.kind == "limit":
+                usage = self.state.rule_usage.setdefault(rule.rule_id, {}).setdefault(aid, [])
+                usage[:] = [t for t in usage if t > self.state.tick - (rule.period_ticks or 1)] + [
+                    self.state.tick
+                ]
+            elif inst is None or inst.status != "active" or not rule.effect_resource:
+                continue
+            elif rule.kind == "tax":
+                gain = rules.gained(self.ledger.changes, aid, rule.effect_resource)
+                amount = min(
+                    rules.tax_amount(gain, rule.percent or 0),
+                    self.state.qty(f"agent:{aid}", rule.effect_resource),
+                )
+                if amount > 0:
+                    items = {rule.effect_resource: amount}
+                    self.ledger.move(f"agent:{aid}", f"institution:{inst.institution_id}", items)
+                    self._buf.append(rules.sanction(rule, aid, "tax", items))
+            elif rule.kind == "reward" and rule.amount:
+                items = {rule.effect_resource: rule.amount}
+                if self.ledger.has(f"institution:{inst.institution_id}", items):
+                    self.ledger.move(f"institution:{inst.institution_id}", f"agent:{aid}", items)
+                    self._buf.append(rules.sanction(rule, aid, "reward", items))
+
     def _check_common(self, p: ActionProposal) -> None:
         agent = self.state.agents.get(p.agent_id)
         if agent is None:
@@ -295,28 +399,6 @@ class WorldEngine:
             raise Reject(RejectionReason.ACTOR_UNAVAILABLE, f"agent is busy ({agent.activity.kind})")
         if p.action_type not in self.enabled:
             raise Reject(RejectionReason.NOT_PERMITTED, "action not enabled in this run")
-        if p.action_type in LATER_MILESTONE:
-            raise Reject(RejectionReason.NOT_PERMITTED, LATER_MILESTONE[p.action_type])
-        resource = p.parameters.get("resource")
-        for rule in self.state.rules:
-            if rule.kind != "forbid":
-                continue
-            if rule.action_type not in (None, p.action_type.value):
-                continue
-            if rule.location not in (None, agent.location):
-                continue
-            if rule.resource not in (None, resource):
-                continue
-            rej = Reject(RejectionReason.FORBIDDEN_BY_RULE, rule.text or "forbidden by a rule")
-            rej.events.append(
-                Emitted(
-                    "governance.violation_attempted",
-                    ViolationAttempted(rule_id=rule.rule_id, agent_id=p.agent_id, action_type=p.action_type),
-                    agent_actor(p.agent_id),
-                    agent_subject(p.agent_id),
-                )
-            )
-            raise rej
 
     # ------------------------------------------------------------------ interruption
     def fail_activity(self, agent_id: str, cause: str) -> None:

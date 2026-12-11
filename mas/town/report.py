@@ -45,6 +45,8 @@ class RunReport:
     models: list[dict[str, Any]] = field(default_factory=list)
     prompt_versions: Counter[str] = field(default_factory=Counter)
     per_agent: dict[str, Counter[str]] = field(default_factory=lambda: defaultdict(Counter))
+    social: Counter[str] = field(default_factory=Counter)  # institution.* / governance.* events
+    world: dict[str, Any] | None = None  # last saved world state
 
     @property
     def decision_calls(self) -> int:
@@ -60,6 +62,8 @@ def summarize(store: TownStore) -> RunReport:
     r = RunReport()
     run = store.run()
     r.tick = run.tick if run else 0
+    if run is not None and isinstance(run.snapshot, dict):
+        r.world = run.snapshot.get("world")
     for env in store.events():
         r.events += 1
         t, p = env.event_type, env.payload
@@ -76,6 +80,8 @@ def summarize(store: TownStore) -> RunReport:
             r.deferred += 1
         elif t.startswith("world.action_"):
             r.outcomes[t.removeprefix("world.action_")] += 1
+        elif t.startswith(("institution.", "governance.")):
+            r.social[t] += 1
         elif t.startswith("memory."):
             r.memory[t.removeprefix("memory.")] += 1
         elif t == "model.profile_described":
@@ -126,4 +132,10 @@ def format_report(r: RunReport) -> str:
         lines.append("  purposes: " + ", ".join(f"{k} {v}" for k, v in s.purposes.most_common()))
     if r.memory:
         lines.append("memory: " + ", ".join(f"{k} {v}" for k, v in sorted(r.memory.items())))
+    if r.social:
+        lines.append("groups and proposals: " + ", ".join(f"{k} {v}" for k, v in sorted(r.social.items())))
+    if r.world:
+        from mas.observer.metrics.power import format_power, snapshot
+
+        lines += format_power(snapshot(r.world))
     return "\n".join(lines)

@@ -1,0 +1,23 @@
+# OpenAI gpt-oss 20B (open weights, mixture of experts): a reasoning model that always thinks (levels, not on/off), so thinking stays at the model default; needs a 16 GB GPU.
+# Extra profile: listed by `python -m mas.models list`, not chosen by `pull --recommended`.
+# Install: ollama pull gpt-oss:20b   (or: python -m mas.models pull gpt-oss-20b)
+model_profile:
+  id: gpt-oss-20b
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: gpt-oss:20b
+  family: gpt-oss
+  params_b: 20.0
+  license: "Apache-2.0"
+  vram_gb: 15.0
+  tier: extra
+  thinking: "default"
+  temperature: 0.7
+  top_p: 0.9
+  max_output_tokens: 2048
+  context_window: 8192
+  timeout_s: 300
+  retries: 2
+  structured_output: json_schema
+  max_concurrency: 2

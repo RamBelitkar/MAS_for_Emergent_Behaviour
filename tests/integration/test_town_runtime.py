@@ -61,6 +61,12 @@ def test_headless_1000_ticks_20_mock_agents(tmp_path):
         "communication.message_read",
         "economy.item_produced",
         "town.checkpoint_saved",
+        # M4: groups form, decide and enforce rules without anyone being told to
+        "institution.founded",
+        "governance.proposal_decided",
+        "governance.rule_enacted",
+        "governance.sanction_applied",
+        "relationship.acquainted",
     ):
         assert expected in kinds
     state = WorldState.model_validate(run.snapshot["world"])

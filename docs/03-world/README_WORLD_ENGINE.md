@@ -1,6 +1,6 @@
 # World Engine
 
-**Status:** In progress (M2: every action except `institution.*`/`governance.*` (M4) and cross-town actions (M6); the rules engine evaluates `forbid` only until M4)
+**Status:** In progress (M2: core actions; M4: `institution.*`, `governance.*` and the full rules engine; cross-town actions in M6)
 
 ## 1. Purpose and scope
 
@@ -74,6 +74,8 @@ Rules are data, not code:
 ```
 Effect kinds: `forbid`, `fee`/`tax` (fixed or %), `require` (permission/membership), `limit` (max qty per period), `reward`. Governance can only enact rules from these kinds, so agents can create laws without being able to write arbitrary code.
 
+Enforcement (M4, `mas/world/rules.py`): a rule applies when it is active, its `applies_to` matches (action type, the actor's location, a resource named in the parameters) and the actor is within reach: everyone for world rules and rules of a town-scope institution, members only otherwise. `wait` is never ruled. Before the handler: `forbid`, `require` (membership of the named institution) and `limit` (at most `amount` such actions per `period_ticks`) reject with `forbidden_by_rule` and emit `governance.violation_attempted`; a `fee` the actor cannot pay rejects with `insufficient_resources`. Fees are taken before the handler and refunded if it rejects. After the handler: `tax` moves `percent` (rounded down) of what the actor gained of the resource in that action, `reward` pays from the institution's treasury if it can. Fees, taxes and rewards emit `governance.sanction_applied`. The stored rule keeps the scope resource (`resource`) and the payment resource (`effect_resource`) apart.
+
 ## 7. Compensating events
 
 Events are never changed. If a bug or a cross-town abort requires undoing, the engine applies a compensating action and emits `world.compensation_applied` referencing the original events.
@@ -109,10 +111,11 @@ Implemented in M2:
 | `mas/world/invariants.py` | §8 checks, used by tests (and per tick in `debug` mode later) |
 
 - All items live in one `holdings` table keyed by holder (`agent:`, `node:`, `escrow:`, `market:`). The ledger records every creation and destruction by cause, so conservation is checked as *held = created − destroyed* per resource; coins may be created only by `endowment`.
-- Not-yet-available actions are rejected with `not_permitted` and an explanation (institutions, governance: M4); `migrate.request` and cross-town channels return `cross_town_unreachable` until M6. `permitted_actions` in observations leaves them out.
+- `migrate.request` and cross-town channels return `cross_town_unreachable` until M6; `permitted_actions` leaves `migrate.request` out. Group and proposal actions appear in `permitted_actions` only when the agent's situation allows them (e.g. `governance.vote` only with an open proposal it may vote on).
+- M4 modules: `institutions.py`, `governance.py`, `voting.py`, `rules.py`, `relationships.py`; each step's events update the relationship record before they leave the engine.
 - Proposals arriving as raw dicts (later: from other towns) are validated by the engine: unknown `action_type` → `unknown_action`, bad parameters → `invalid_parameters`.
 - `conflict_lost` is used when a node had units at the start of the tick but earlier proposals in the seeded order took them; `node_depleted` when it was already empty.
-- A `forbid` rule also emits `governance.violation_attempted`.
+- A rejection by `forbid`, `require` or `limit` also emits `governance.violation_attempted`.
 
 ## 11. Acceptance criteria
 

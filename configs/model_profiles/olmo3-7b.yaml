@@ -1,0 +1,23 @@
+# AI2 OLMo 3 7B: fully open (weights, data and training code), good for reproducibility claims. Thinking support varies by tag: run `check` first.
+# Extra profile: listed by `python -m mas.models list`, not chosen by `pull --recommended`.
+# Install: ollama pull olmo-3:7b   (or: python -m mas.models pull olmo3-7b)
+model_profile:
+  id: olmo3-7b
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: olmo-3:7b
+  family: olmo3
+  params_b: 7.0
+  license: "Apache-2.0 (check)"
+  vram_gb: 6.0
+  tier: extra
+  thinking: "default"
+  temperature: 0.7
+  top_p: 0.9
+  max_output_tokens: 800
+  context_window: 8192
+  timeout_s: 120
+  retries: 2
+  structured_output: json_schema
+  max_concurrency: 4

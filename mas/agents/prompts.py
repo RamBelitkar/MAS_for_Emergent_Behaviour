@@ -20,10 +20,11 @@ from collections.abc import Sequence
 from mas.agents.personality import PERSONALITY_VERSION, render_traits
 from mas.contracts.actions import ActionType
 from mas.contracts.agent import KnowledgeView, MemoryRecord, MindState, ObservationPacket, Traits
+from mas.contracts.vocabulary import agent_action_name, to_agent
 
-DECIDE_VERSION = f"decide-1+{PERSONALITY_VERSION}"
+DECIDE_VERSION = f"decide-2+{PERSONALITY_VERSION}"
 REFLECT_VERSION = "reflect-1"
-SUBAGENTS_VERSION = f"subagents-1+{PERSONALITY_VERSION}"
+SUBAGENTS_VERSION = f"subagents-2+{PERSONALITY_VERSION}"
 
 A = ActionType
 ACTION_HELP: dict[ActionType, str] = {
@@ -43,14 +44,39 @@ ACTION_HELP: dict[ActionType, str] = {
     A.MARKET_ORDER: '{"side": "buy" or "sell", "resource", "qty", "price"} - order at the market you are at'
     " (price in coins per unit)",
     A.MARKET_CANCEL: '{"order_id"} - cancel one of your market orders',
-    A.COMMUNICATION_SEND: '{"channel": "direct" | "local" | "town_board", "recipients": [person ids],'
-    ' "text", "reply_to"} - say something (direct needs recipients)',
+    A.COMMUNICATION_SEND: '{"channel": "direct" | "local" | "group" | "town_board", "recipients": [ids],'
+    ' "text", "reply_to"} - say something (direct needs person ids, group needs group ids you belong to)',
     A.COMMITMENT_MAKE: '{"to": person id, "description", "due_tick", "terms"} - make a recorded promise',
     A.COMMITMENT_FULFIL: '{"commitment_id"} - mark a promise you made as kept',
     A.EXPLORE: '{"area": place id} - look around a place for resource spots',
     A.RESEARCH: '{"topic"} - try to work out a new recipe',
     A.STEAL: '{"target": person id, "resource", "qty"} - take something from someone at your place',
     A.WAIT: "{} - do nothing this turn",
+    # groups: names, kinds, purposes and charters are entirely up to the people who start them
+    A.INSTITUTION_PROPOSE: '{"name", "kind", "purpose", "scope": "members" | "town", "charter":'
+    ' {"membership": "open" | "invite" | "vote", "decision_rule": "founder" | "majority" |'
+    ' "supermajority" | "no_objection" | "office_holder", "offices": [{"office_id", "permissions":'
+    ' [...], "term_ticks"}], "dues": {resource: qty}, "dues_period_ticks"}, "invitees": [person ids]}'
+    " - start forming a group with a shared store",
+    A.INSTITUTION_FOUND: '{"group_id": group id} - make a forming group you started official (needs'
+    " enough founders)",
+    A.INSTITUTION_JOIN: '{"group_id": group id} - join a group, or accept an invitation to found one',
+    A.INSTITUTION_LEAVE: '{"group_id": group id} - leave a group',
+    A.INSTITUTION_INVITE: '{"group_id", "agent_id": person id} - invite someone to a group',
+    A.INSTITUTION_EXPEL: '{"group_id", "agent_id": person id} - remove a member (if you have that right)',
+    A.INSTITUTION_CONTRIBUTE: '{"group_id", "items": {resource: qty}} - put items into a group\'s store',
+    A.INSTITUTION_SPEND: '{"group_id", "to": person or group id, "items", "reason"} - give out items'
+    " from a group's store (if you have that right)",
+    A.INSTITUTION_AMEND: '{"group_id", "charter"} - change a group\'s charter (if you have that right)',
+    A.INSTITUTION_DISSOLVE: '{"group_id"} - close a group; its store is shared out to members',
+    A.GOVERNANCE_PROPOSE: '{"scope": {"kind": "group" | "town", "id": group id or town id}, "kind": "rule" |'
+    ' "repeal_rule" | "amend_charter" | "assign_office" | "remove_office_holder" | "spend" | "dissolve" |'
+    ' "admit_member" | "expel_member", "text", "effect": {...}, "voting": {"quorum", "closes_in", "ballot":'
+    ' "open" | "secret"}} - put a decision to a group\'s vote. effect fields: "rule": {"applies_to":'
+    ' {"action_type", "location", "resource"}, "effect": {"kind": "forbid" | "fee" | "tax" | "require" |'
+    ' "limit" | "reward", "resource", "amount", "percent", "period_ticks"}}; "repeal_rule_id"; "charter";'
+    ' "office_id", "candidate_id"; "spend": {resource: qty}, "spend_to"; "member_id"',
+    A.GOVERNANCE_VOTE: '{"proposal_id", "choice": "yes" | "no" | "abstain"} - vote on an open proposal',
 }
 
 RESPONSE_GUIDE = """Answer with one JSON object with these fields:
@@ -78,7 +104,7 @@ def _compact(obj: object) -> str:
 
 
 def action_help(permitted: Sequence[ActionType]) -> str:
-    return "\n".join(f"- {a.value} {ACTION_HELP.get(a, '{...}')}" for a in permitted)
+    return "\n".join(f"- {agent_action_name(a)} {ACTION_HELP.get(a, '{...}')}" for a in permitted)
 
 
 def system_prompt(
@@ -170,8 +196,8 @@ def context_block(
     parts.append("People you have met:\n" + ("\n".join(people[-12:]) or "- nobody yet"))
     if mind.recent:
         parts.append("What you did recently:\n" + "\n".join(f"- {r}" for r in mind.recent[-5:]))
-    obs_json = obs.model_dump(mode="json", by_alias=True, exclude_defaults=True)
-    obs_json["permitted_actions"] = [a.value for a in obs.permitted_actions]
+    obs_json = to_agent(obs.model_dump(mode="json", by_alias=True, exclude_defaults=True))
+    obs_json["permitted_actions"] = [agent_action_name(a) for a in obs.permitted_actions]
     parts.append(f"<observation>{_compact(obs_json)}</observation>")
     return "\n\n".join(parts)
 

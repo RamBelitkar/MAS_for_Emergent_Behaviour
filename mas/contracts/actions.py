@@ -305,6 +305,7 @@ class GovernanceProposeParams(Contract):
         "spend",
         "dissolve",
         "admit_member",
+        "expel_member",
     ]
     text: str = Field(min_length=1, max_length=400)
     effect: GovernanceEffect

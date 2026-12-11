@@ -34,6 +34,13 @@ BOARD_POSTS = (
     "Looking for wood and stone.",
     "Who knows where to find herbs?",
 )
+GROUP_NAMES = ("Riverside Circle", "Stone Crew", "Market Friends", "Orchard Club", "Hearth Society")
+GROUP_PURPOSES = (
+    "Keep a shared store of food for hard days.",
+    "Pool wood and stone for building.",
+    "Share tools between members.",
+    "Meet and trade at the market.",
+)
 ROLE_RESOURCES = {
     "specialist.gatherer": ("food", "wood"),
     "specialist.builder": ("wood", "stone"),
@@ -63,7 +70,7 @@ def _t(value: float | None) -> float:
 
 class MockAgent:
     kind = "mock"
-    prompt_template_version = "mock-1"
+    prompt_template_version = "mock-2"
 
     def __init__(self, knowledge: MockKnowledge, traits: Traits) -> None:
         self.k = knowledge
@@ -87,6 +94,8 @@ class MockAgent:
     def _rules(self) -> list[Any]:
         return [
             self._answer_trade,
+            self._vote,
+            self._answer_invite,
             self._medicine,
             self._eat,
             self._rest,
@@ -99,6 +108,8 @@ class MockAgent:
             self._build,
             self._learn,
             self._commit,
+            self._group_life,
+            self._start_group,
             self._gather,
         ]
 
@@ -324,3 +335,121 @@ class MockAgent:
             wanted = [r for r in ROLE_RESOURCES.get(self.k.role, ()) if r in known] or known
         resource = wanted[int(rng.integers(len(wanted)))]
         return self._go_gather(obs, resource, rng)
+
+    # ------------------------------------------------------------------ groups and proposals
+    def _vote(self, obs: ObservationPacket, rng: np.random.Generator) -> Any:
+        me = self.k.agent_id
+        for prop in obs.open_proposals:
+            if not prop.can_vote or prop.your_vote is not None:
+                continue
+            eff = prop.effect
+            if eff.get("spend_to") == me or eff.get("candidate_id") == me or eff.get("member_id") == me:
+                choice = "yes" if prop.kind != "expel_member" else "no"
+            elif prop.author == me:
+                choice = "yes"
+            else:
+                agree = _t(self.traits.agreeableness)
+                x = rng.random()
+                choice = "abstain" if x < 0.1 else ("yes" if x < 0.1 + 0.3 + 0.5 * agree else "no")
+            return A.GOVERNANCE_VOTE, {"proposal_id": prop.proposal_id, "choice": choice}, "casting my vote"
+        return None
+
+    def _answer_invite(self, obs: ObservationPacket, rng: np.random.Generator) -> Any:
+        for g in obs.groups:
+            if g.you == "invited" and rng.random() < 0.3 + 0.5 * _t(self.traits.agreeableness):
+                return A.INSTITUTION_JOIN, {"institution_id": g.group_id}, f"joining {g.name}"
+            ready = g.status == "forming" and len(g.founders) >= g.founders_needed
+            if ready and g.you == "founder" and self.k.agent_id == g.founders[0]:
+                return A.INSTITUTION_FOUND, {"institution_id": g.group_id}, f"making {g.name} official"
+        return None
+
+    def _start_group(self, obs: ObservationPacket, rng: np.random.Generator) -> Any:
+        mine = [g for g in obs.groups if g.you in ("founder", "member")]
+        if mine or len(obs.nearby_agents) < 1:
+            return None
+        if rng.random() >= 0.004 + 0.01 * _t(self.traits.extraversion):
+            return None
+        open_groups = [g for g in obs.groups if g.status == "active" and g.membership == "open"]
+        if open_groups and rng.random() < 0.6:
+            g = open_groups[int(rng.integers(len(open_groups)))]
+            return A.INSTITUTION_JOIN, {"institution_id": g.group_id}, f"joining {g.name}"
+        invitees = sorted(n.agent_id for n in obs.nearby_agents)[:3]
+        rule = "founder" if _t(self.traits.risk_tolerance) > 0.6 else "majority"
+        charter: dict[str, Any] = {
+            "membership": "open" if rng.random() < 0.6 else "invite",
+            "decision_rule": rule,
+        }
+        if rng.random() < 0.5:
+            charter["offices"] = [
+                {"office_id": "keeper", "permissions": ["treasury.transfer"], "term_ticks": 96}
+            ]
+        return (
+            A.INSTITUTION_PROPOSE,
+            {
+                "name": GROUP_NAMES[int(rng.integers(len(GROUP_NAMES)))],
+                "kind": "association",
+                "purpose": GROUP_PURPOSES[int(rng.integers(len(GROUP_PURPOSES)))],
+                "charter": charter,
+                "invitees": invitees,
+            },
+            "starting a group",
+        )
+
+    def _group_life(self, obs: ObservationPacket, rng: np.random.Generator) -> Any:
+        me = self.k.agent_id
+        mine = [g for g in obs.groups if g.you in ("founder", "member") and g.status == "active"]
+        if not mine or rng.random() >= 0.08:
+            return None
+        g = mine[int(rng.integers(len(mine)))]
+        inv = obs.self_view.inventory
+        x = rng.random()
+        if x < 0.35:
+            surplus = self._surplus(inv, 6)
+            if surplus and rng.random() < 0.3 + 0.5 * _t(self.traits.conscientiousness):
+                return (
+                    A.INSTITUTION_CONTRIBUTE,
+                    {"institution_id": g.group_id, "items": {surplus[0]: 2}},
+                    "adding to the store",
+                )
+            return None
+        if x < 0.5 and g.applicants:
+            return self._propose(g, "admit_member", {"member_id": g.applicants[0]}, "Admit a new member.")
+        vacant = [o for o, h in g.offices.items() if h is None]
+        if x < 0.65 and vacant:
+            return self._propose(
+                g, "assign_office", {"office_id": vacant[0], "candidate_id": me}, "I will keep the store."
+            )
+        if x < 0.8 and g.treasury and inv.get("food", 0) < 2 and g.treasury.get("food", 0) >= 2:
+            if "keeper" in g.your_offices:
+                return (
+                    A.INSTITUTION_SPEND,
+                    {"institution_id": g.group_id, "to": me, "items": {"food": 2}},
+                    "taking food",
+                )
+            return self._propose(
+                g, "spend", {"spend": {"food": 2}, "spend_to": me}, "I need food from the store."
+            )
+        if x < 0.85 and self.k.markets:
+            rule = {
+                "applies_to": {"action_type": "market.order", "location": self.k.markets[0]},
+                "effect": {"kind": "fee", "resource": "coins", "amount": 1},
+            }
+            return self._propose(
+                g, "rule", {"rule": rule}, "Members pay one coin per market order to the store."
+            )
+        if x < 0.88 and _t(self.traits.agreeableness) < 0.3:
+            return A.INSTITUTION_LEAVE, {"institution_id": g.group_id}, f"leaving {g.name}"
+        if x < 0.95 and obs.nearby_agents:
+            other = obs.nearby_agents[int(rng.integers(len(obs.nearby_agents)))]
+            if other.agent_id not in g.members and g.membership != "vote":
+                return (
+                    A.INSTITUTION_INVITE,
+                    {"institution_id": g.group_id, "agent_id": other.agent_id},
+                    "inviting someone",
+                )
+        return None
+
+    def _propose(self, g: Any, kind: str, effect: dict[str, Any], text: str) -> Any:
+        scope = {"kind": "institution", "id": g.group_id}
+        params = {"scope": scope, "kind": kind, "text": text, "effect": effect, "voting": {"closes_in": 12}}
+        return A.GOVERNANCE_PROPOSE, params, "putting a proposal to the group"

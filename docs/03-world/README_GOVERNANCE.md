@@ -1,6 +1,6 @@
 # Governance
 
-**Status:** Design
+**Status:** Implemented (M4: proposals, every voting method, offices with terms, rules with all six effect kinds, secret ballots)
 
 ## 1. Purpose and scope
 
@@ -28,6 +28,8 @@ Without a town-scope institution there is no town-wide authority; agents can onl
   "status": "open"
 }
 ```
+The voting method is always the scope's charter `decision_rule`; the proposer chooses quorum, voting period (`closes_in`, at least `min_voting_ticks`) and ballot, and the event records the effective spec. Eligible voters are fixed at creation: all members, or the current founders (`founder`), or the current office holders (`office_holder`). A proposal is decided at its closing tick, or at the next tick once every eligible voter has voted; turnout counts abstentions.
+
 `text` is the agents' language; `effect` is the machine-readable change from the allowed kinds ([README_WORLD_ENGINE](README_WORLD_ENGINE.md) §6). The engine checks that `effect` is valid before the proposal opens.
 
 ## 4. Voting methods
@@ -42,7 +44,7 @@ Without a town-scope institution there is no town-wide authority; agents can onl
 
 Which methods an institution uses is in its charter (chosen by founders). Eligible voters: members at proposal creation. Agents learn of open proposals through the board/group channel and get an early decision opportunity (`wake_on: governance.proposal_created`).
 
-**Ballots.** `open`: votes are public events visible to members. `secret`: other agents see only the tally; individual choices are stored observer-only for research (see open question in [README_EVENT_PROTOCOL](../04-network/README_EVENT_PROTOCOL.md)).
+**Ballots.** `open`: votes are public events visible to members, and members see the running tally. `secret`: `governance.vote_cast` has `observer` visibility, so agents and the town UI see only the final tally; individual choices stay available for research.
 
 ## 4a. Actions
 
@@ -52,6 +54,8 @@ Agents take part in governance through two actions (parameter models in `mas/con
 |---|---|---|
 | `governance.propose` | scope, kind, text, effect, voting spec (§3) | any eligible member of the scope |
 | `governance.vote` | proposal id, choice (`yes` / `no` / `abstain`) | eligible voters while the proposal is open |
+
+Proposal kinds: `rule`, `repeal_rule`, `amend_charter`, `assign_office`, `remove_office_holder`, `spend`, `dissolve`, `admit_member`, `expel_member`. Agents see these two actions as `proposal.make` and `proposal.vote`, scopes as `group`, and `consensus` as `no_objection` ([README_AGENT_LIFECYCLE](../02-agents/README_AGENT_LIFECYCLE.md) §3, step 1a).
 
 Elections, recalls, charter amendments, spending and rule changes are all proposals of the matching `kind`; there are no separate actions for them.
 
@@ -102,13 +106,20 @@ governance:
 
 ## 11. Implementation notes
 
-`mas/world/governance/` — `proposals.py`, `voting.py` (methods as pure functions over ballots), `offices.py`, `authority.py`.
+- `mas/world/governance.py`: `governance.propose` / `governance.vote` handlers, effect validation, enactment, the per-tick process (office terms, closing proposals).
+- `mas/world/voting.py`: voting methods as pure functions (`decide`).
+- `mas/world/rules.py`: rule matching and enforcement during resolution (README_WORLD_ENGINE §6).
+- Authority for direct institution actions: `mas/world/institutions.py` (`may`).
+- A passed proposal whose effect can no longer apply (e.g. the treasury is short) is still recorded as passed; `governance.proposal_decided.note` says why nothing changed. Enactment events follow the decision event.
+- Fees, taxes and rewards emit `governance.sanction_applied` with `{kind, items}`.
 
 ## 12. Acceptance criteria
 
 - Each voting method has unit tests on edge cases (ties, quorum not reached, revotes).
 - A rule passed by an institution is enforced for its members and not for others.
 - Every enacted rule links to its proposal and votes.
+
+All met (M4); tests in `tests/unit/world/test_social.py`.
 
 ## 13. Open questions
 
