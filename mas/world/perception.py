@@ -18,7 +18,8 @@ from mas.contracts.agent import (
     VisibleResource,
 )
 from mas.contracts.events.catalogue import MessageRead
-from mas.world.engine import WorldEngine, agent_actor, agent_subject
+from mas.contracts.events.emitted import agent_actor, agent_subject
+from mas.world.engine import WorldEngine
 from mas.world.market import best_quotes
 from mas.world.state import holder
 

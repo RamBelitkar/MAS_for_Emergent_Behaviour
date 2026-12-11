@@ -1,0 +1,14 @@
+# Town a with ten LLM agents on one local GPU (M3 gate). Needs Ollama with
+# qwen2.5:3b-instruct and nomic-embed-text pulled (README_DEPLOYMENT §4).
+# Lockstep: a tick ends when every decision started in it has returned, so a slow GPU
+# slows the clock instead of making agents act less often (README_AGENT_RUNTIME §5).
+town:
+  town_id: town-a
+  display_name: Ashford
+  world_template: worlds/river_valley.yaml
+  population: agents/populations/llm_small.yaml
+  api: { host: 127.0.0.1, port: 8101 }
+  storage: { path: data/town-a-llm.sqlite }
+clock:
+  mode: lockstep
+  tick_ms: 0

@@ -1,6 +1,6 @@
 # Agent Model Routing
 
-**Status:** Design
+**Status:** Implemented (M3: `ollama`, `openai_compat`, `mock`; the `anthropic` adapter is not written yet and setup refuses it)
 
 ## 1. Purpose and scope
 
@@ -114,7 +114,15 @@ model_profile:
 
 ## 11. Implementation notes
 
-`mas/models/` — `router.py`, `adapters/ollama.py`, `adapters/openai_compat.py`, `adapters/anthropic.py`, `adapters/mock.py`, `schema.py` (pydantic → JSON schema per provider), `telemetry.py`. HTTP via `httpx.AsyncClient` with connection pooling.
+`mas/models/` — `router.py` (`ModelRouter.generate/embed/describe`), `adapters/ollama.py`, `adapters/openai_compat.py`, `adapters/mock.py`, `schema.py` (`inline_refs`, `extract_json`). HTTP via one pooled `httpx.AsyncClient` per profile. Request/response shapes are contracts in `mas/contracts/models.py` (`GenerateRequest`, `GenerateResult`, `ModelInfo`, `CallRecord`).
+
+M3 details:
+- Two retry budgets: the profile's `retries` covers transport failures (timeout, refused connection, HTTP 5xx) with backoff; `agent_runtime.retries` covers invalid answers. HTTP 4xx is not retried.
+- The router returns a `CallRecord` per attempt; the agent runtime writes them as `model.call_completed` (purposes `decision`, `reflection`, `embedding`, `subagent:<name>`).
+- At run start `describe()` asks each profile's server for model digest, quantisation, context length and server version and logs `model.profile_described`; a missing model is logged as unavailable. The run manifest (M8) will copy these.
+- Each call carries a seed derived from (run seed, town, agent, purpose, tick).
+- The mock provider's default responder reads the prompt's JSON blocks and gives simple valid answers; tests inject their own responders. It is for tests and dry runs only.
+- Not yet: the `anthropic` adapter, the start-up check of `OLLAMA_NUM_PARALLEL`, adapting observation size to a model's context window.
 
 ## 12. Acceptance criteria
 

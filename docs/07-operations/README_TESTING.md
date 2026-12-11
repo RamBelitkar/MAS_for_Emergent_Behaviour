@@ -16,7 +16,8 @@ The test strategy for the Python core, the desktop app and the distributed syste
 | Integration (one town) | pytest + mock agents | `tests/integration/town/` | every change (< 5 min) |
 | Integration (multi-town, faults) | pytest launching processes on localhost | `tests/integration/distributed/` | before merge to main |
 | Scenario / calibration | experiment runner with mock scenarios | `tests/scenarios/` | before experiments; nightly if available |
-| LLM smoke | real model server, few agents, short run | `tests/llm/` (marked `llm`, skipped by default) | on lab PCs before runs |
+| LLM pipeline | pytest + in-process mock model (scripted responders, invalid output, server down, crash) | `tests/integration/test_llm_agents.py` | every change |
+| LLM live | real model server: 10 agents × 200 ticks, trait sensitivity | `tests/integration/test_llm_live.py` (marked `llm`, skipped when Ollama is not reachable) | on lab PCs before runs |
 | Renderer | Vitest + React Testing Library | `apps/desktop/renderer/src/**/*.test.tsx` | every change |
 | End-to-end desktop | Playwright for Electron | `apps/desktop/e2e/` | before release |
 
@@ -66,7 +67,7 @@ The test strategy for the Python core, the desktop app and the distributed syste
 pytest -q                               # unit + contract + one-town integration
 pytest -m distributed                   # multi-town and faults
 pytest -m scenarios                     # calibration scenarios
-pytest -m llm --model-profile qwen-7b   # on a GPU PC
+pytest -m llm -s tests/integration/test_llm_live.py   # on a GPU PC with Ollama
 cd apps/desktop && npm test && npm run e2e
 ```
 A local `scripts/check.sh` runs ruff, mypy, pytest (default markers) and renderer tests — the bar for merging.

@@ -47,9 +47,10 @@ from mas.contracts.events.catalogue import (
     Transfer,
     TransferMade,
 )
+from mas.contracts.events.emitted import agent_actor, agent_subject
 from mas.contracts.events.envelope import Subject
 from mas.world import clock
-from mas.world.engine import Reject, Result, WorldEngine, agent_actor, agent_subject
+from mas.world.engine import Reject, Result, WorldEngine
 from mas.world.market import market_cancel, market_order
 from mas.world.state import (
     Activity,

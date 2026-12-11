@@ -1,6 +1,6 @@
 # Town Runtime
 
-**Status:** In progress (M2: headless runtime, tick loop, run states, checkpoints, crash recovery, replay check; local API in M5, network in M6)
+**Status:** In progress (M2: headless runtime, tick loop, run states, checkpoints, crash recovery, replay check; M3: LLM agents in the tick loop, `--report`; local API in M5, network in M6)
 
 ## 1. Purpose and scope
 
@@ -97,7 +97,9 @@ runtime:
 
 ## 10. Implementation notes
 
-M2: `mas/town/runtime.py` (`TownRuntime`: `create`/`open`, `step`, `run`, `pause`/`resume`/`request_stop`/`stop`, `EventWriter` giving envelopes their sequence, Lamport time and a deterministic `event_id`), `mas/town/replay.py` (replay check), `mas/town/__main__.py` (CLI). Only `agent_kind: mock` runs before M3. The local API (`api.py`), watchdog and health checks arrive with the desktop app (M5). Wall-clock time appears only in `occurred_at`.
+M2: `mas/town/runtime.py` (`TownRuntime`: `create`/`open`, `step`, `run`, `pause`/`resume`/`request_stop`/`stop`, `EventWriter` giving envelopes their sequence, Lamport time and a deterministic `event_id`), `mas/town/replay.py` (replay check), `mas/town/__main__.py` (CLI). The local API (`api.py`), watchdog and health checks arrive with the desktop app (M5). Wall-clock time appears only in `occurred_at` and in latency fields.
+
+M3: with `agent_kind: llm` a tick is `_begin` (advance, schedule, observe, start cycles) → `astep` waits (`lockstep`: for every cycle started; `free_running`: one event-loop turn) → `_finish` (collect finished cycles, resolve, wake, commit). `step()` stays synchronous for mock agents only. The snapshot gains an `agents` part (minds, in-flight start ticks, profile backoff); changed memories are written in the same transaction. `run()` logs `model.profile_described` before the first tick and `astop()` cancels decisions in flight (logged as lost). Replay consumes observations at the tick of their `agent.observation_received` event, so decisions submitted ticks later (free-running) still replay exactly. `python -m mas.town --report` summarises decisions, invalid outputs, model latency/tokens per profile and memory activity from the log.
 
 ## 11. Acceptance criteria
 

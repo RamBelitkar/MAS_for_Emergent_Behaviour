@@ -2,12 +2,16 @@
 
 One tick (§4):
   1. ``world.advance`` — deterministic world processes;
-  2. the scheduler picks due agents; each gets an observation and returns a decision;
-  3. ``world.resolve`` — proposals applied in a seeded order;
-  4. events get envelopes and are committed together with the new snapshot.
+  2. the scheduler picks due agents; each gets an observation. Mock agents decide at once;
+     LLM agents start an async decision cycle (README_AGENT_RUNTIME §4);
+  3. finished LLM cycles are collected (``clock.mode: lockstep`` waits for all of them,
+     ``free_running`` takes those that are done) and become proposals;
+  4. ``world.resolve`` — proposals applied in a seeded order;
+  5. events get envelopes and are committed together with the new snapshot and changed memories.
 
 Every random draw comes from a stream derived from (seed, town, purpose, tick), so resuming
-from the stored snapshot continues exactly as an uninterrupted run would.
+from the stored snapshot continues exactly as an uninterrupted run would (for mock agents;
+model output is not reproducible, README_REPRODUCIBILITY).
 """
 
 from __future__ import annotations
@@ -23,13 +27,24 @@ from typing import Any, Literal
 
 from mas import __version__
 from mas.agents.mock import MockAgent, MockKnowledge
+from mas.agents.runtime import AgentRuntime, AgentRuntimeState
 from mas.agents.scheduler import Scheduler, SchedulerState
 from mas.config.loader import ResolvedTown
 from mas.contracts.actions import ActionProposal, ActionRequest, ActionType
+from mas.contracts.agent import (
+    KnowledgeView,
+    NodeKnowledge,
+    ObservationPacket,
+    PlaceView,
+    RecipeKnowledge,
+    StructureKnowledge,
+)
 from mas.contracts.events import EventEnvelope
 from mas.contracts.events.catalogue import (
     AgentSpawned,
     CheckpointSaved,
+    DecisionDeferred,
+    DecisionLost,
     DecisionProposed,
     ObservationReceived,
     RunControl,
@@ -37,11 +52,14 @@ from mas.contracts.events.catalogue import (
     TownStarted,
     TownStopped,
 )
+from mas.contracts.events.emitted import Emitted, agent_actor, agent_subject
 from mas.contracts.events.envelope import Actor
-from mas.contracts.ids import new_id
+from mas.contracts.ids import SIM_EPOCH_MS, new_id
+from mas.models.router import AdapterFactory, ModelRouter
 from mas.rng import make_rng
 from mas.storage.store import CheckpointRow, RunRow, StoreError, TownStore
-from mas.world.engine import SIM_EPOCH_MS, Emitted, WorldEngine, agent_actor, agent_subject
+from mas.world.actions import STRUCTURES
+from mas.world.engine import WorldEngine
 from mas.world.setup import SetupError, build_initial_state
 from mas.world.state import WorldState
 
@@ -49,6 +67,7 @@ RunState = Literal["created", "running", "paused", "stopping", "stopped", "faile
 OPERATOR = Actor(kind="operator")
 TOWN = Actor(kind="town")
 URGENT_NEEDS = ("food", "rest")
+PROVIDERS_WITH_ADAPTER = {"ollama", "openai_compat", "mock"}
 
 
 def snapshot_hash(snapshot: dict[str, Any]) -> str:
@@ -104,7 +123,13 @@ class TickReport:
 
 
 class TownRuntime:
-    def __init__(self, resolved: ResolvedTown, store: TownStore) -> None:
+    def __init__(
+        self,
+        resolved: ResolvedTown,
+        store: TownStore,
+        adapter_factory: AdapterFactory | None = None,
+        router: ModelRouter | None = None,
+    ) -> None:
         self.resolved = resolved
         self.cfg = resolved.config
         self.store = store
@@ -114,6 +139,9 @@ class TownRuntime:
         self._resume = asyncio.Event()
         self._resume.set()
         self._stop = False
+        self._adapter_factory = adapter_factory
+        self._router = router
+        self._described = False
         # set by create() / open()
         self.seed = 0
         self.simulation_id = ""
@@ -122,21 +150,36 @@ class TownRuntime:
         self.scheduler: Scheduler
         self.writer: EventWriter
         self.agents: dict[str, MockAgent] = {}
+        self.agent_runtime: AgentRuntime | None = None
+
+    @property
+    def is_llm(self) -> bool:
+        return self.agent_runtime is not None
 
     # ------------------------------------------------------------------ lifecycle
     @classmethod
     def create(
-        cls, resolved: ResolvedTown, db_path: Path | str, *, simulation_id: str | None = None
+        cls,
+        resolved: ResolvedTown,
+        db_path: Path | str,
+        *,
+        simulation_id: str | None = None,
+        adapter_factory: AdapterFactory | None = None,
+        router: ModelRouter | None = None,
     ) -> TownRuntime:
         store = TownStore(db_path)
         if store.run() is not None:
             store.close()
             raise StoreError(f"{db_path} already holds a run; resume it or use another path")
-        rt = cls(resolved, store)
+        rt = cls(resolved, store, adapter_factory, router)
         rt.seed = rt.cfg.simulation.seed
         rt.simulation_id = simulation_id or default_simulation_id(rt.seed, rt.town_id)
         state = build_initial_state(rt.cfg, rt.seed)
-        rt._wire(state, SchedulerState())
+        try:
+            rt._wire(state, SchedulerState(), None)
+        except SetupError:
+            store.close()
+            raise
         rt.writer = EventWriter(
             rt.simulation_id, rt.town_id, rt.seed, rt.cfg.simulation.ticks_per_round, 0, 0
         )
@@ -159,7 +202,14 @@ class TownRuntime:
         return rt
 
     @classmethod
-    def open(cls, resolved: ResolvedTown, db_path: Path | str) -> TownRuntime:
+    def open(
+        cls,
+        resolved: ResolvedTown,
+        db_path: Path | str,
+        *,
+        adapter_factory: AdapterFactory | None = None,
+        router: ModelRouter | None = None,
+    ) -> TownRuntime:
         """Resume the run stored at ``db_path`` from its last committed tick (§5)."""
         store = TownStore(db_path)
         row = store.run()
@@ -176,13 +226,14 @@ class TownRuntime:
         if snapshot_hash(row.snapshot) != row.state_hash:
             store.close()
             raise StoreError("stored snapshot does not match its hash")
-        rt = cls(resolved, store)
+        rt = cls(resolved, store, adapter_factory, router)
         rt.seed = row.seed
         rt.simulation_id = row.simulation_id
         rt.tick = row.tick
         rt._wire(
             WorldState.model_validate(row.snapshot["world"]),
             SchedulerState.model_validate(row.snapshot["scheduler"]),
+            row.snapshot.get("agents"),
         )
         rt.writer = EventWriter(
             rt.simulation_id,
@@ -200,17 +251,44 @@ class TownRuntime:
                 actor=TOWN,
             )
         )
+        if rt.agent_runtime is not None:
+            rt.agent_runtime.load_memories(store.memories(), store.vectors())
+            rt._pending += rt.agent_runtime.recover()
         rt._commit()
         return rt
 
-    def _wire(self, state: WorldState, sched: SchedulerState) -> None:
-        if self.cfg.population.agent_kind != "mock":
-            raise SetupError(f"agent_kind {self.cfg.population.agent_kind!r}: only mock agents run before M3")
+    def _wire(self, state: WorldState, sched: SchedulerState, agents_snapshot: dict[str, Any] | None) -> None:
+        kind = self.cfg.population.agent_kind
+        if kind not in ("mock", "llm"):
+            raise SetupError(f"agent_kind {kind!r} is not supported by the town runtime")
         self.engine = WorldEngine(self.cfg, state, self.seed)
         self.scheduler = Scheduler(self.cfg.scheduler, self.cfg.agent_runtime, self.seed, self.town_id, sched)
-        self.agents = {
-            aid: MockAgent(self._knowledge(aid), a.traits) for aid, a in sorted(state.agents.items())
-        }
+        if kind == "mock":
+            self.agents = {
+                aid: MockAgent(self._knowledge(aid), a.traits) for aid, a in sorted(state.agents.items())
+            }
+            return
+        pop = self.cfg.population
+        if pop.values is not None or pop.ambition is not None:
+            raise SetupError(
+                "population.values / population.ambition pools are not implemented yet; remove them"
+            )
+        for aid, a in sorted(state.agents.items()):
+            pid = a.identity.model_profile_id
+            profile = self.cfg.model_profiles.get(pid)
+            if profile is None:
+                raise SetupError(f"{aid}: model profile {pid!r} is not loaded")
+            if profile.provider not in PROVIDERS_WITH_ADAPTER:
+                raise SetupError(f"{aid}: provider {profile.provider!r} has no adapter yet")
+        self.agent_runtime = AgentRuntime(
+            self.cfg,
+            self.seed,
+            self.town_id,
+            {aid: (a.identity.model_profile_id, a.traits) for aid, a in sorted(state.agents.items())},
+            AgentRuntimeState.model_validate(agents_snapshot) if agents_snapshot else None,
+            router=self._router,
+            adapter_factory=self._adapter_factory,
+        )
 
     def _knowledge(self, aid: str) -> MockKnowledge:
         st = self.engine.state
@@ -227,15 +305,66 @@ class TownRuntime:
             edible=frozenset(r.id for r in self.cfg.resources if r.edible),
         )
 
+    def knowledge_view(self, aid: str) -> KnowledgeView:
+        """What an LLM agent knows: the public map plus its own starting and learned knowledge."""
+        st = self.engine.state
+        a = st.agents[aid]
+        wt = self.cfg.world_template
+        routes: dict[str, dict[str, int]] = {loc.id: {} for loc in wt.locations}
+        for x, y, ticks in wt.edges:
+            routes[x][y] = ticks
+            routes[y][x] = ticks
+        homes = [loc.id for loc in wt.locations if loc.kind == "residential"]
+        return KnowledgeView(
+            display_name=a.identity.display_name,
+            town_name=self.cfg.town.display_name,
+            role=a.identity.role_ids[0],
+            home=homes[0] if homes else None,
+            places=[
+                PlaceView(location_id=loc.id, kind=loc.kind, routes=dict(sorted(routes[loc.id].items())))
+                for loc in wt.locations
+            ],
+            known_nodes=[
+                NodeKnowledge(node_id=n, location=st.nodes[n].location, resource=st.nodes[n].resource)
+                for n in sorted(a.known_nodes)
+                if n in st.nodes
+            ],
+            known_recipes=[
+                RecipeKnowledge(
+                    recipe_id=r.id,
+                    inputs=dict(r.inputs),
+                    outputs=dict(r.outputs),
+                    ticks=r.ticks,
+                    needs_structure=r.requires.structure,
+                )
+                for rid in sorted(a.known_recipes)
+                if (r := self.engine.recipes.get(rid)) is not None
+            ],
+            structures=[
+                StructureKnowledge(
+                    structure_type=name,
+                    cost=dict(spec["cost"]),
+                    ticks=spec["ticks"],
+                    needs_tools=spec["needs_tools"],
+                )
+                for name, spec in sorted(STRUCTURES.items())
+            ],
+            edible=sorted(r.id for r in self.cfg.resources if r.edible),
+            ticks_per_day=self.cfg.simulation.ticks_per_day,
+        )
+
     def close(self) -> None:
         self.store.close()
 
     # ------------------------------------------------------------------ one tick
     def snapshot(self) -> dict[str, Any]:
-        return {
+        snap: dict[str, Any] = {
             "world": self.engine.state.model_dump(mode="json"),
             "scheduler": self.scheduler.state.model_dump(mode="json"),
         }
+        if self.agent_runtime is not None:
+            snap["agents"] = self.agent_runtime.snapshot()
+        return snap
 
     def _commit(self, *, checkpoint: bool = False) -> None:
         tick = self.tick
@@ -261,6 +390,9 @@ class TownRuntime:
         envelopes = [self.writer.envelope(em, tick) for em in self._pending]
         if checkpoint:
             cp = CheckpointRow(cp_id, tick, self.writer.seq, state_hash, snap)
+        memories, vectors = (
+            self.agent_runtime.take_dirty_memories() if self.agent_runtime is not None else ([], [])
+        )
         self.store.commit(
             envelopes,
             RunRow(
@@ -276,6 +408,8 @@ class TownRuntime:
                 state_hash=state_hash,
             ),
             cp,
+            memories,
+            vectors,
         )
         self._pending = []
 
@@ -290,37 +424,86 @@ class TownRuntime:
                 urgent.append(aid)
         return available, urgent
 
-    def step(self) -> TickReport:
+    def _deferred(self, aid: str, deferrals: int) -> Emitted:
+        return Emitted(
+            "agent.decision_deferred",
+            DecisionDeferred(
+                deferrals=deferrals, model_profile_id=self.engine.state.agents[aid].identity.model_profile_id
+            ),
+            actor=agent_actor(aid),
+            subject=agent_subject(aid),
+            visibility="observer",
+        )
+
+    def _observe(self, aid: str, t: int, out: list[Emitted]) -> ObservationPacket:
+        engine = self.engine
+        obs = engine.observe(aid)
+        out += engine.consume_observation(aid, obs)
+        obs_json = obs.model_dump_json(by_alias=True)
+        out.append(
+            Emitted(
+                "agent.observation_received",
+                ObservationReceived(
+                    observation_hash="sha256:" + hashlib.sha256(obs_json.encode()).hexdigest(),
+                    counts={
+                        "nearby_agents": len(obs.nearby_agents),
+                        "inbox": len(obs.inbox),
+                        "outcomes": len(obs.outcomes),
+                        "open_trades": len(obs.open_trades),
+                    },
+                    packet=obs if self.cfg.events.log_observations == "full" else None,
+                ),
+                actor=agent_actor(aid),
+                subject=agent_subject(aid),
+                visibility="private",
+            )
+        )
+        return obs
+
+    def _proposed(self, proposal: ActionProposal, version: str, latency_ms: int) -> Emitted:
+        aid = proposal.agent_id
+        return Emitted(
+            "agent.decision_proposed",
+            DecisionProposed(
+                proposal=proposal,
+                model_profile_id=self.engine.state.agents[aid].identity.model_profile_id,
+                prompt_template_version=version,
+                latency_ms=latency_ms,
+            ),
+            actor=agent_actor(aid),
+            subject=agent_subject(aid),
+            visibility="private",
+        )
+
+    def _begin(self) -> tuple[int, list[Emitted], list[ActionProposal]]:
+        """Steps 1-2: world processes, then observations and decision starts for due agents."""
         t = self.tick + 1
         self.tick = t
         engine = self.engine
+        ar = self.agent_runtime
         out = self._pending
         out += engine.advance(t)
+        if ar is not None:
+            out += ar.on_tick(t)
         available, urgent = self._flags()
+        limit = None
+        if ar is not None:
+            available = [a for a in available if not ar.blocked(a, t)]
+            limit = self.cfg.scheduler.max_concurrent_decisions - len(ar.in_flight())
+        due, deferred = self.scheduler.due(t, available, urgent, limit)
+        out += [self._deferred(a, self.scheduler.state.deferrals[a]) for a in deferred]
         proposals: list[ActionProposal] = []
-        for aid in self.scheduler.due(t, available, urgent):
+        for aid in due:
             agent_state = engine.state.agents[aid]
-            obs = engine.observe(aid)
-            out += engine.consume_observation(aid, obs)
-            obs_json = obs.model_dump_json(by_alias=True)
-            out.append(
-                Emitted(
-                    "agent.observation_received",
-                    ObservationReceived(
-                        observation_hash="sha256:" + hashlib.sha256(obs_json.encode()).hexdigest(),
-                        counts={
-                            "nearby_agents": len(obs.nearby_agents),
-                            "inbox": len(obs.inbox),
-                            "outcomes": len(obs.outcomes),
-                            "open_trades": len(obs.open_trades),
-                        },
-                        packet=obs if self.cfg.events.log_observations == "full" else None,
-                    ),
-                    actor=agent_actor(aid),
-                    subject=agent_subject(aid),
-                    visibility="private",
-                )
-            )
+            if ar is not None:
+                if not ar.has_capacity(aid):
+                    out.append(self._deferred(aid, self.scheduler.defer(aid)))
+                    continue
+                obs = self._observe(aid, t, out)
+                ar.start(aid, obs, self.knowledge_view(aid), t)
+                self.scheduler.decided(aid, t, agent_state.traits)
+                continue
+            obs = self._observe(aid, t, out)
             mock = self.agents[aid]
             mock.k = self._knowledge(aid)
             response = mock.decide(obs, make_rng(self.seed, self.town_id, aid, "decide", t))
@@ -338,23 +521,21 @@ class TownRuntime:
                 decision_started_tick=t,
                 submitted_tick=t,
             )
-            out.append(
-                Emitted(
-                    "agent.decision_proposed",
-                    DecisionProposed(
-                        proposal=proposal,
-                        model_profile_id=agent_state.identity.model_profile_id,
-                        prompt_template_version=mock.prompt_template_version,
-                        latency_ms=0,
-                    ),
-                    actor=agent_actor(aid),
-                    subject=agent_subject(aid),
-                    visibility="private",
-                )
-            )
+            out.append(self._proposed(proposal, mock.prompt_template_version, 0))
             self.scheduler.decided(aid, t, agent_state.traits)
             proposals.append(proposal)
-        out += engine.resolve(proposals, t)
+        return t, out, proposals
+
+    def _finish(self, t: int, out: list[Emitted], proposals: list[ActionProposal]) -> TickReport:
+        """Steps 3-5: collect finished LLM cycles, resolve, wake agents, commit."""
+        if self.agent_runtime is not None:
+            for result, events in self.agent_runtime.collect(t):
+                out += events
+                if result.proposal is not None:
+                    proposal = result.proposal.model_copy(update={"submitted_tick": t})
+                    out.append(self._proposed(proposal, result.prompt_version, result.latency_ms))
+                    proposals.append(proposal)
+        out += self.engine.resolve(proposals, t)
 
         wake_types = self.scheduler.wake_on()
         self.scheduler.wake(
@@ -380,6 +561,22 @@ class TownRuntime:
         self._commit(checkpoint=t % self.cfg.simulation.checkpoint_every_ticks == 0)
         return TickReport(t, n_events, len(proposals))
 
+    def step(self) -> TickReport:
+        """One tick, synchronously. Mock agents only; LLM agents need :meth:`astep`."""
+        if self.agent_runtime is not None:
+            raise RuntimeError("LLM agents decide asynchronously: use astep() or run()")
+        return self._finish(*self._begin())
+
+    async def astep(self) -> TickReport:
+        """One tick. With LLM agents and ``clock.mode: lockstep`` it waits for every decision started."""
+        t, out, proposals = self._begin()
+        if self.agent_runtime is not None:
+            if self.cfg.clock.mode == "lockstep":
+                await self.agent_runtime.settle()
+            else:
+                await asyncio.sleep(0)
+        return self._finish(t, out, proposals)
+
     # ------------------------------------------------------------------ control (§3)
     def pause(self, reason: str | None = None) -> None:
         if self.run_state != "running":
@@ -402,6 +599,8 @@ class TownRuntime:
         self._resume.set()
 
     def stop(self, reason: str | None = None) -> None:
+        if self.agent_runtime is not None and self.agent_runtime.in_flight():
+            raise RuntimeError("decisions still in flight: use astop()")
         self.run_state = "stopping"
         cps = self.store.checkpoints()
         self._commit(checkpoint=not cps or cps[-1].tick != self.tick)
@@ -413,18 +612,41 @@ class TownRuntime:
         )
         self._commit()
 
+    async def astop(self, reason: str | None = None) -> None:
+        """Stop; decisions still in flight are cancelled and logged as lost."""
+        ar = self.agent_runtime
+        if ar is not None:
+            for aid, started in ar.in_flight_ticks().items():
+                self._pending.append(
+                    Emitted(
+                        "agent.decision_lost",
+                        DecisionLost(
+                            reason="town stopped while the decision was in flight",
+                            decision_started_tick=started,
+                        ),
+                        actor=agent_actor(aid),
+                        subject=agent_subject(aid),
+                        visibility="private",
+                    )
+                )
+            await ar.aclose()
+        self.stop(reason)
+
     async def run(self, max_ticks: int | None = None, tick_ms: int | None = None) -> int:
         """Run until ``max_ticks`` (absolute) or a stop request; returns the last tick."""
         limit = max_ticks if max_ticks is not None else self.cfg.simulation.max_ticks
         pace_ms = self.cfg.clock.tick_ms if tick_ms is None else tick_ms
         self.run_state = "running"
+        if self.agent_runtime is not None and not self._described:
+            self._pending += await self.agent_runtime.describe()
+            self._described = True
         while not self._stop and (limit is None or self.tick < limit):
             await self._resume.wait()
             if self._stop:
                 break
             started = time.monotonic()
-            self.step()
+            await self.astep()
             wait = pace_ms / 1000 - (time.monotonic() - started)
             await asyncio.sleep(max(0.0, wait))
-        self.stop("max_ticks reached" if not self._stop else "stop requested")
+        await self.astop("max_ticks reached" if not self._stop else "stop requested")
         return self.tick

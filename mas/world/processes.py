@@ -23,9 +23,10 @@ from mas.contracts.events.catalogue import (
     StructureEvent,
     TradeResponse,
 )
+from mas.contracts.events.emitted import agent_actor, agent_subject
 from mas.contracts.events.envelope import Subject
 from mas.world import clock
-from mas.world.engine import WorldEngine, agent_actor, agent_subject
+from mas.world.engine import WorldEngine
 from mas.world.market import expire_orders
 from mas.world.state import AgentState, Shock, StructureState, holder
 

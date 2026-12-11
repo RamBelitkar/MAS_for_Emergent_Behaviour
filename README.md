@@ -34,7 +34,7 @@ Several PCs each run a **town**: its own population of LLM agents, map, resource
 | Part | Status |
 |---|---|
 | Design documents (`docs/`) | Complete (M0). `json` examples are contract examples checked from M1 |
-| New system (`mas/`, `apps/desktop/`) | M1 done: contracts, config loader, tooling. M2 done: single town with mock agents — World Engine (`mas/world`), SQLite event log (`mas/storage`), headless town runtime with crash recovery and replay check (`mas/town`, `python -m mas.town`). M3 (LLM agents) is next |
+| New system (`mas/`, `apps/desktop/`) | M1 done: contracts, config loader, tooling. M2 done: single town with mock agents — World Engine (`mas/world`), SQLite event log (`mas/storage`), headless town runtime with crash recovery and replay check (`mas/town`, `python -m mas.town`). M3 implemented: LLM agents (`mas/agents`) with model router for Ollama / OpenAI-compatible servers (`mas/models`), structured output, memory, reflection, subagent mode, GPU queue and telemetry; verified with the in-process mock model. The live gate on a GPU PC (`pytest -m llm`) has not been run yet. M4 (social systems) is next |
 | [prototype/](prototype/) | Working first version (single-world survival game). Kept unchanged for reference. |
 
 Note: [prototype/MAPPING_TO_ARCHITECTURE.md](prototype/MAPPING_TO_ARCHITECTURE.md) refers to the two original design documents by their old root paths; they now live in `docs/01-project/` and `docs/02-agents/`.
@@ -137,10 +137,13 @@ The environment must be complete and verified before real research runs begin.
 
 ## Quick start
 
-The new system is not implemented yet. To try the existing prototype (no LLM needed), see [prototype/README.md](prototype/README.md).
-
-Once M2 is done:
 ```bash
-uv venv --python 3.11 && uv sync
-python -m mas.dev up --towns 1 --agents mock
+python3.11 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+scripts/check.sh                                                   # lint, types, tests
+# one town, rule-based mock agents (no GPU)
+.venv/bin/python -m mas.town --config configs/towns/town-a.yaml --tick-ms 0 --max-ticks 500
+# one town, ten LLM agents on a local model (Ollama with qwen2.5:3b-instruct and nomic-embed-text)
+.venv/bin/python -m mas.town --config configs/towns/town-a-llm.yaml --max-ticks 200
+.venv/bin/python -m mas.town --config configs/towns/town-a-llm.yaml --report
 ```
+More commands in [README_DEVELOPMENT_GUIDE](docs/01-project/README_DEVELOPMENT_GUIDE.md). The prototype (no LLM needed) is described in [prototype/README.md](prototype/README.md).

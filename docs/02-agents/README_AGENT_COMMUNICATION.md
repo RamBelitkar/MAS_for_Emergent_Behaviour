@@ -1,6 +1,6 @@
 # Agent Communication
 
-**Status:** Design
+**Status:** In progress (M2: world-side channels, delivery, limits; M3: LLM agents read their inbox in the observation and send messages; `conversation_window` and cross-town channels later)
 
 ## 1. Purpose and scope
 
@@ -92,7 +92,7 @@ communication:
 
 ## 12. Implementation notes
 
-`mas/world/communication.py` (validation, delivery, inbox), `mas/agents/communication.py` (inbox → observation rendering). Inbox table: `messages(message_id, sender, recipient, channel, text, sent_tick, delivered_tick, read_tick, expires_tick)`.
+Validation, delivery and the inbox are in `mas/world/actions.py` and `mas/world/processes.py` (M2); the inbox is part of the world snapshot rather than a `messages` table. LLM agents see delivered messages in the observation JSON of their prompt and remember them as `told_by:<sender>` memories (`mas/agents/mind.py`). Reply chains (`conversation_window`) are not added to the observation yet.
 
 ## 13. Acceptance criteria
 

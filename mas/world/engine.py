@@ -26,33 +26,20 @@ from mas.contracts.events.catalogue import (
     Payload,
     ViolationAttempted,
 )
+from mas.contracts.events.emitted import WORLD, Emitted, agent_actor, agent_subject
 from mas.contracts.events.envelope import Actor, Subject, Visibility
-from mas.contracts.ids import ULID_RE, new_id
+from mas.contracts.ids import SIM_EPOCH_MS, ULID_RE, new_id
 from mas.rng import make_rng
 from mas.world import clock
 from mas.world.state import Ledger, OutcomeNote, WorldState
 
 # Simulated wall clock used only inside deterministic IDs: 2026-01-01T00:00:00Z + 1 s per tick.
-SIM_EPOCH_MS = 1_767_225_600_000
-WORLD = Actor(kind="world")
 
 # Actions whose world-side mechanics belong to later milestones.
 LATER_MILESTONE = {
     **{a: "institutions arrive in M4" for a in ActionType if a.value.startswith("institution.")},
     **{a: "governance arrives in M4" for a in ActionType if a.value.startswith("governance.")},
 }
-
-
-@dataclass(frozen=True)
-class Emitted:
-    """An event produced by the engine, before it gets a sequence number and an ID."""
-
-    event_type: str
-    payload: Payload
-    actor: Actor = WORLD
-    subject: Subject | None = None
-    visibility: Visibility = "town"
-    correlation_id: str | None = None
 
 
 class Reject(Exception):
@@ -69,14 +56,6 @@ class Result:
 
     partial: dict[str, Any] | None = None  # {"requested": ..., "applied": ...} for partial results
     extra_changes: list[Change] = field(default_factory=list)
-
-
-def agent_subject(agent_id: str) -> Subject:
-    return Subject(kind="agent", id=agent_id)
-
-
-def agent_actor(agent_id: str) -> Actor:
-    return Actor(kind="agent", id=agent_id)
 
 
 class WorldEngine:

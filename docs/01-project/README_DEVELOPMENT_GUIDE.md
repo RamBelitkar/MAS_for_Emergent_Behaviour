@@ -38,6 +38,12 @@ Useful commands (available from M1):
 .venv/bin/python -m mas.contracts export-schema --out build/json-schema      # JSON Schema for the UI
 .venv/bin/python -m mas.town --config configs/towns/town-a.yaml --tick-ms 0 --max-ticks 500   # M2: headless town
 .venv/bin/python -m mas.town --config configs/towns/town-a.yaml --verify   # replay check of the stored run
+.venv/bin/python -m mas.town --config configs/towns/town-a.yaml --report   # decisions, model telemetry, memory
+.venv/bin/python -m mas.town --config configs/towns/town-a.yaml --set population.agent_kind=llm \
+    --set clock.mode=lockstep --db data/dry.sqlite --max-ticks 200 --tick-ms 0         # M3 pipeline, mock model
+.venv/bin/python -m mas.town --config configs/towns/town-a-llm.yaml --max-ticks 200   # M3: real model (Ollama)
+.venv/bin/python -m mas.agents.sensitivity --profile qwen-3b --repeats 10           # trait sensitivity table
+.venv/bin/python -m pytest -m llm -s tests/integration/test_llm_live.py             # live M3 gate (GPU PC)
 ```
 
 Later milestones add `cd apps/desktop && npm ci` (M5) and `python -m mas.dev up` for several towns (M6). `uv` may be used instead of pip; the project only needs Python 3.11+.

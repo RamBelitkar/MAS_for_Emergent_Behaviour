@@ -41,6 +41,7 @@ OLLAMA_NUM_PARALLEL=4
 OLLAMA_MAX_LOADED_MODELS=2
 OLLAMA_KEEP_ALIVE=24h
 ```
+Smaller GPUs (6–8 GB, e.g. a laptop RTX 3050): use the `qwen-3b` profile (`ollama pull qwen2.5:3b-instruct`, about 2 GB) with `max_concurrency: 2`; `configs/towns/town-a-llm.yaml` runs ten agents on it with the lockstep clock. A 7B Q4 model fits in 6 GB only with a reduced `context_window`.
 If a migrated agent needs a model hosted on another PC, bind to the LAN IP and allow only the other town PCs in the firewall.
 
 **vLLM (optional, higher throughput, Linux)**

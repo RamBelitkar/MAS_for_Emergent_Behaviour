@@ -34,7 +34,7 @@ def root(tmp_path: Path, configs_root: Path) -> Path:
 def test_all_shipped_town_configs_resolve(configs_root):
     for town in sorted((configs_root / "towns").glob("*.yaml")):
         r = load_town(town, root=configs_root)
-        assert r.config.town.town_id == town.stem
+        assert town.stem == r.config.town.town_id or town.stem.startswith(r.config.town.town_id + "-")
         assert r.hash.startswith("sha256:")
 
 
