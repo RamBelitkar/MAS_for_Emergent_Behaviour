@@ -1,6 +1,6 @@
 # Database
 
-**Status:** Design
+**Status:** In progress (M2: town store; observer store in M7)
 
 ## 1. Purpose and scope
 
@@ -86,6 +86,16 @@ CREATE INDEX ix_events_actor ON events(actor_id, simulation_tick);
 - Batch event inserts per tick within a transaction.
 - Expected volume per town per run: ~50k–100k events — fine for SQLite.
 - `VACUUM INTO` for snapshot files without blocking the writer for long.
+
+## 7a. What M2 implements
+
+The town store is deliberately smaller than §3 until queries need more:
+- `events` exactly as in §3 plus an `envelope` column (the full envelope JSON), with the append-only triggers.
+- `run_state` (one row): simulation id, seed, config hash, run state, tick, last `town_sequence` and Lamport time, and the **current state as one JSON snapshot** (world + scheduler) with its hash.
+- `checkpoints`: checkpoint id, tick, `town_sequence`, state hash and the snapshot inline.
+- Python's `sqlite3` (WAL, `synchronous=NORMAL`) instead of SQLAlchemy/Alembic; a `meta.schema_version` row guards against opening a store written by an incompatible version.
+
+The per-entity current-state tables of §3, SQLAlchemy Core and Alembic migrations are added when the local API (M5) and the observer (M7) need indexed queries; they will be projections of the snapshot and the event log, so no data is lost by starting small.
 
 ## 8. Implementation notes
 

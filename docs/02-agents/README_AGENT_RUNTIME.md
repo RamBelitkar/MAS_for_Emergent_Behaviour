@@ -1,6 +1,6 @@
 # Agent Runtime
 
-**Status:** Design
+**Status:** In progress (M2: scheduler and mock agents; LLM agents and the GPU queue in M3)
 
 ## 1. Purpose and scope
 
@@ -101,10 +101,10 @@ clock:
 
 ## 10. Implementation notes
 
-- `mas/agents/runtime.py` — `AgentRuntime` (scheduler integration, task management).
-- `mas/agents/scheduler.py` — priority queue keyed by `(due_tick, -urgency, -deferrals, rng)`.
-- `mas/agents/base.py` — `Agent` protocol; `LLMAgent`, `MockAgent` implementations.
-- All randomness from `numpy.random.Generator` seeded with `(run_seed, town_id, agent_id, purpose)`.
+- `mas/agents/scheduler.py` — `Scheduler`: timer (interval × (1.25 − 0.5 × conscientiousness) ± jitter), urgency (`food` or `rest` need ≥ `urgent_need_threshold`), event wake-ups (`wake_on` events whose subject is the agent), `min_decision_gap`, town-wide `max_concurrent_decisions` with deferral counts giving priority. Its state is part of the town snapshot. *(M2)*
+- `mas/agents/mock.py` — `MockAgent.decide(observation, rng) -> ModelResponse`: ordered, trait-driven rules (answer trade offers, eat, rest, find food, talk, propose trades, give, sell, craft, build, explore/research, make commitments, gather). Rules look only at the agent's own observation and starting knowledge. *(M2)*
+- `mas/agents/runtime.py` — `AgentRuntime` (async task management, model calls) and `mas/agents/base.py` (`Agent` protocol, `LLMAgent`) arrive in M3; in M2 the town runtime calls mock agents directly.
+- All randomness from `numpy.random.Generator` seeded with `(run_seed, town_id, agent_id, purpose, tick)`.
 
 ## 11. Acceptance criteria
 

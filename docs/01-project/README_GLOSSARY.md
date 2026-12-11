@@ -21,7 +21,9 @@ One definition for every term used across the documentation. When another docume
 | **Tick** | The smallest unit of simulation time. All durations are expressed in ticks. |
 | **Round** | A group of ticks after which towns exchange a synchronisation heartbeat (see [README_DISTRIBUTED_ARCHITECTURE](../04-network/README_DISTRIBUTED_ARCHITECTURE.md)). |
 | **Day / season** | In-world calendar units made of ticks, configured per run (e.g. 24 ticks = 1 day). |
-| **Checkpoint** | A saved snapshot of a town's complete state at a tick, from which the town can resume. |
+| **Checkpoint** | A saved snapshot of a town's complete state at a tick, kept for restores, forks and replay checks. |
+| **Current snapshot** | The town's complete state after the last committed tick, written in the same transaction as that tick's events; `--resume` continues from it. |
+| **Holding** | An amount of one resource held by one holder (agent, node, escrow, market order); all items in a town are holdings. |
 
 ## 3. Agent terms
 

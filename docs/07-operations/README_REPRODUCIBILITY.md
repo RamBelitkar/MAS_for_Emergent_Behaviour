@@ -41,7 +41,7 @@ Research claims rely on **statistical** reproducibility with **configuration** r
 
 ## 4. Seeds
 
-All randomness derives from the run seed: `seed(run, town_id, agent_id, purpose)` via a hash, giving independent streams for world, weather, scheduler, population generation, resolution order, mock agents, model calls (when the provider accepts a seed). No code uses global random state (lint rule against `random.random()` / `np.random.*` module functions).
+All randomness derives from the run seed: `seed(run, town_id, agent_id, purpose[, tick])` via a hash (`mas/rng.py`), giving independent streams for world, weather, scheduler, population generation, resolution order, mock agents, model calls (when the provider accepts a seed). No code uses global random state (lint rule against `random.random()` / `np.random.*` module functions). Per-tick processes derive a fresh stream per tick, so no generator state needs saving and a resumed run draws exactly what an uninterrupted one would (tested by killing a town with `kill -9` and comparing). Event, proposal, order and other IDs are ULIDs built from such streams and a simulated timestamp, so they too are identical across runs with the same seed.
 
 ## 5. Sources of non-determinism (and handling)
 

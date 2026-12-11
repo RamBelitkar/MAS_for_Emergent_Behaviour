@@ -1,0 +1,257 @@
+"""Objective world state of one town (README_WORLD_ENGINE, README_DATABASE §3).
+
+The whole state is one pydantic document of JSON types. It is written by ``mas.world`` only,
+saved after every tick together with that tick's events, and hashed for checkpoints.
+
+All items (resources in inventories, node levels, escrow, market reservations) live in one
+table, ``holdings``, keyed by holder (``"agent:<id>"``, ``"node:<id>"``, ``"escrow:<tx>"``,
+``"market:<order>"``). Every change goes through :class:`Ledger`, which keeps the
+conservation invariant checkable: per resource, the total held equals everything created
+minus everything destroyed, by cause.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any, Literal
+
+from pydantic import Field
+
+from mas.contracts.actions import Change
+from mas.contracts.agent import AgentIdentity, Traits
+from mas.contracts.base import Contract
+
+HolderKind = Literal["agent", "node", "structure", "institution", "escrow", "transit", "market"]
+
+NEED_NAMES = ("food", "rest", "safety", "belonging", "knowledge", "status")
+
+
+def holder(kind: HolderKind, ident: str) -> str:
+    return f"{kind}:{ident}"
+
+
+def split_holder(key: str) -> tuple[HolderKind, str]:
+    kind, _, ident = key.partition(":")
+    return kind, ident  # type: ignore[return-value]
+
+
+class Activity(Contract):
+    """A multi-tick action in progress; its effect is applied at ``until_tick``."""
+
+    kind: Literal["travel", "craft", "build", "rest", "busy"]
+    proposal_id: str
+    started_tick: int
+    until_tick: int
+    data: dict[str, Any] = Field(default_factory=dict)
+
+
+class InboxEntry(Contract):
+    message_id: str
+    sender: str
+    channel: str
+    text: str
+    deliver_tick: int
+    expires_tick: int
+    delivered: bool = False
+
+
+class OutcomeNote(Contract):
+    proposal_id: str
+    result: str
+    reason: str | None = None
+
+
+class AgentState(Contract):
+    identity: AgentIdentity
+    traits: Traits
+    skills: dict[str, float] = Field(default_factory=dict)
+    location: str
+    activity: Activity | None = None
+    energy: float = 1.0
+    health: float = 1.0
+    needs: dict[str, float] = Field(default_factory=lambda: dict.fromkeys(NEED_NAMES, 0.0))
+    starving_ticks: int = 0
+    known_nodes: list[str] = Field(default_factory=list)
+    known_recipes: list[str] = Field(default_factory=list)
+    inbox: list[InboxEntry] = Field(default_factory=list)
+    outcomes: list[OutcomeNote] = Field(default_factory=list)
+    sent_ticks: list[int] = Field(default_factory=list)
+    last_social_tick: int = 0
+
+
+class NodeState(Contract):
+    id: str
+    location: str
+    resource: str
+    capacity: int
+    base: float
+    per_season: dict[str, float] = Field(default_factory=dict)
+    skill: str | None = None
+    regen_acc: float = 0.0
+    reported_level: int = 0
+
+
+class StructureState(Contract):
+    id: str
+    type: str
+    location: str
+    owner: str
+    durability: float = 1.0
+    built_tick: int
+
+
+class TradeState(Contract):
+    tx_id: str
+    from_agent: str
+    to_agent: str
+    offer: dict[str, int]
+    request: dict[str, int]
+    expires_at_tick: int
+    status: Literal["open", "committed", "rejected", "cancelled", "expired"] = "open"
+
+
+class OrderState(Contract):
+    order_id: str
+    market_id: str
+    agent_id: str
+    side: Literal["buy", "sell"]
+    resource: str
+    qty: int
+    price: int
+    placed_tick: int
+    seq: int
+
+
+class CommitmentState(Contract):
+    commitment_id: str
+    from_agent: str
+    to_agent: str
+    description: str
+    due_tick: int
+    terms: dict[str, int] | None = None
+    status: Literal["open", "fulfilled", "broken"] = "open"
+
+
+class BoardPost(Contract):
+    message_id: str
+    sender: str
+    text: str
+    tick: int
+
+
+class Shock(Contract):
+    kind: str
+    until_tick: int
+    effect: dict[str, float] = Field(default_factory=dict)
+
+
+class WorldRule(Contract):
+    """A rule in force. M2 evaluates ``forbid`` only; other kinds arrive with governance (M4)."""
+
+    rule_id: str
+    action_type: str | None = None
+    location: str | None = None
+    resource: str | None = None
+    kind: str = "forbid"
+    text: str = ""
+
+
+class WorldState(Contract):
+    town_id: str
+    tick: int = 0
+    weather: str = "clear"
+    hazard: str | None = None
+    id_counter: int = 0
+    order_seq: int = 0
+    holdings: dict[str, dict[str, int]] = Field(default_factory=dict)
+    created: dict[str, dict[str, int]] = Field(default_factory=dict)  # resource -> cause -> qty
+    destroyed: dict[str, dict[str, int]] = Field(default_factory=dict)
+    agents: dict[str, AgentState] = Field(default_factory=dict)
+    nodes: dict[str, NodeState] = Field(default_factory=dict)
+    structures: dict[str, StructureState] = Field(default_factory=dict)
+    trades: dict[str, TradeState] = Field(default_factory=dict)
+    orders: dict[str, OrderState] = Field(default_factory=dict)
+    last_prices: dict[str, dict[str, int]] = Field(default_factory=dict)  # market -> resource -> price
+    commitments: dict[str, CommitmentState] = Field(default_factory=dict)
+    board: list[BoardPost] = Field(default_factory=list)
+    shocks: list[Shock] = Field(default_factory=list)
+    rules: list[WorldRule] = Field(default_factory=list)
+
+    # ------------------------------------------------------------------ helpers
+    def qty(self, key: str, resource: str) -> int:
+        return self.holdings.get(key, {}).get(resource, 0)
+
+    def items(self, key: str) -> dict[str, int]:
+        return {r: q for r, q in sorted(self.holdings.get(key, {}).items()) if q > 0}
+
+    def total(self, resource: str) -> int:
+        return sum(h.get(resource, 0) for h in self.holdings.values())
+
+    def carried(self, agent_id: str) -> int:
+        return sum(q for r, q in self.holdings.get(holder("agent", agent_id), {}).items() if r != "coins")
+
+    def to_json(self) -> str:
+        return json.dumps(self.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+
+    def state_hash(self) -> str:
+        return "sha256:" + hashlib.sha256(self.to_json().encode()).hexdigest()
+
+    @classmethod
+    def from_json(cls, text: str) -> WorldState:
+        return cls.model_validate_json(text)
+
+
+class InsufficientItems(Exception):
+    """Raised by the ledger when a holder does not have what is moved or destroyed."""
+
+
+class Ledger:
+    """The only way items change. Records :class:`Change` rows for the current action."""
+
+    def __init__(self, state: WorldState) -> None:
+        self.state = state
+        self.changes: list[Change] = []
+
+    def _set(self, key: str, resource: str, new: int) -> None:
+        old = self.state.qty(key, resource)
+        if new < 0:
+            raise InsufficientItems(f"{key} has {old} {resource}, needs {old - new}")
+        bucket = self.state.holdings.setdefault(key, {})
+        if new == 0:
+            bucket.pop(resource, None)
+        else:
+            bucket[resource] = new
+        kind, ident = split_holder(key)
+        self.changes.append(Change(holder_kind=kind, holder_id=ident, field=resource, old=old, new=new))
+
+    def has(self, key: str, items: dict[str, int]) -> bool:
+        return all(self.state.qty(key, r) >= q for r, q in items.items())
+
+    def move(self, src: str, dst: str, items: dict[str, int]) -> None:
+        if not self.has(src, items):
+            raise InsufficientItems(f"{src} lacks {items}")
+        for r, q in sorted(items.items()):
+            if q:
+                self._set(src, r, self.state.qty(src, r) - q)
+                self._set(dst, r, self.state.qty(dst, r) + q)
+
+    def create(self, dst: str, items: dict[str, int], cause: str) -> None:
+        for r, q in sorted(items.items()):
+            if q:
+                self._set(dst, r, self.state.qty(dst, r) + q)
+                by_cause = self.state.created.setdefault(r, {})
+                by_cause[cause] = by_cause.get(cause, 0) + q
+
+    def destroy(self, src: str, items: dict[str, int], cause: str) -> None:
+        if not self.has(src, items):
+            raise InsufficientItems(f"{src} lacks {items}")
+        for r, q in sorted(items.items()):
+            if q:
+                self._set(src, r, self.state.qty(src, r) - q)
+                by_cause = self.state.destroyed.setdefault(r, {})
+                by_cause[cause] = by_cause.get(cause, 0) + q
+
+    def take_changes(self) -> list[Change]:
+        out, self.changes = self.changes, []
+        return out

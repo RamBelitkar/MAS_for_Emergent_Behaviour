@@ -1,6 +1,6 @@
 # Town Runtime
 
-**Status:** Design
+**Status:** In progress (M2: headless runtime, tick loop, run states, checkpoints, crash recovery, replay check; local API in M5, network in M6)
 
 ## 1. Purpose and scope
 
@@ -10,7 +10,9 @@ The Town Runtime is the process that runs one town on one PC: it owns the clock,
 
 ```bash
 python -m mas.town --config configs/towns/town-a.yaml            # headless
-python -m mas.town --config ... --run-id society-run-001 --resume # resume from last checkpoint
+python -m mas.town --config ... --resume                          # continue after a stop or crash
+python -m mas.town --config ... --verify                          # replay the stored run and compare
+#   --db PATH (default town.storage.path)  --max-ticks N  --tick-ms MS  --run-id ID  --set key=value
 ```
 Electron starts the same command as a child process and connects to its local API ([README_ELECTRON_APP](../06-desktop/README_ELECTRON_APP.md)). If Electron quits, the runtime keeps going unless it was started with `--exit-with-parent`.
 
@@ -47,9 +49,10 @@ while state == RUNNING and tick < max_ticks:
 
 ## 5. Checkpoints and recovery
 
-- A checkpoint is a consistent snapshot of all current-state tables + scheduler + RNG states + outbox, written at the end of a tick inside one SQLite transaction (or with `VACUUM INTO` to a separate file every `snapshot_every` checkpoints).
-- Recovery: load latest checkpoint, verify that `town_sequence` in the checkpoint matches the event log, replay events after it if any (they are already applied state; replay only updates in-memory caches), restore RNG states, re-queue agents that had decisions in flight (their model calls are lost and redone).
-- `town.checkpoint_saved` records the state hash so a restore can be checked.
+- **Every tick** commits its events and the new current state (world + scheduler, one JSON snapshot with its hash) in **one** SQLite transaction. The log and the state can never be out of step; a crash loses at most the tick in progress.
+- A **checkpoint** (every `checkpoint_every_ticks`, at tick 0 and at stop) additionally keeps that snapshot, with `town.checkpoint_saved` recording its state hash. Checkpoints are the starting points for replay checks, restores and forks.
+- **Recovery** (`--resume`): load the current snapshot, check that its `town_sequence` equals the end of the event log and that its hash matches, then continue with the next tick. No RNG state needs restoring: every draw comes from a stream derived from `(seed, town, purpose, tick)`. Resuming refuses a changed config hash. Agents whose model calls were in flight are re-queued (LLM agents, M3).
+- A resumed run emits a second `town.started` with `resumed_from` = latest checkpoint.
 
 See [README_BACKUP_AND_RECOVERY](../07-operations/README_BACKUP_AND_RECOVERY.md).
 
@@ -94,7 +97,7 @@ runtime:
 
 ## 10. Implementation notes
 
-`mas/town/` — `main.py` (CLI), `runtime.py` (`TownRuntime` with state machine), `clock.py`, `checkpoint.py`, `api.py`, `health.py`. Single asyncio event loop; CPU-heavy work (metrics) runs in a thread pool.
+M2: `mas/town/runtime.py` (`TownRuntime`: `create`/`open`, `step`, `run`, `pause`/`resume`/`request_stop`/`stop`, `EventWriter` giving envelopes their sequence, Lamport time and a deterministic `event_id`), `mas/town/replay.py` (replay check), `mas/town/__main__.py` (CLI). Only `agent_kind: mock` runs before M3. The local API (`api.py`), watchdog and health checks arrive with the desktop app (M5). Wall-clock time appears only in `occurred_at`.
 
 ## 11. Acceptance criteria
 

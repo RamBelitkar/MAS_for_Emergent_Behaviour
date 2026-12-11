@@ -1,6 +1,6 @@
 # World Engine
 
-**Status:** Design
+**Status:** In progress (M2: every action except `institution.*`/`governance.*` (M4) and cross-town actions (M6); the rules engine evaluates `forbid` only until M4)
 
 ## 1. Purpose and scope
 
@@ -98,7 +98,21 @@ world_engine:
 
 ## 10. Implementation notes
 
-`mas/world/engine.py` (`WorldEngine.resolve(proposals, tick)`), `mas/world/actions/*.py`, `mas/world/rules.py`, `mas/world/state.py` (repository access), `mas/world/invariants.py` (checks run in tests and optionally every N ticks in debug mode).
+Implemented in M2:
+
+| Module | Content |
+|---|---|
+| `mas/world/engine.py` | `WorldEngine`: `advance(tick)`, `observe(agent)`, `resolve(proposals, tick)`; seeded resolution order; common checks (actor, enabled, rules); rejection/partial/accepted events with `changes` |
+| `mas/world/actions.py` | one handler per action; each validates fully before changing anything |
+| `mas/world/market.py` | order book (§7 of [README_ECONOMY](README_ECONOMY.md)) |
+| `mas/world/state.py` | `WorldState` (one JSON document) and `Ledger`, the only way items change |
+| `mas/world/invariants.py` | §8 checks, used by tests (and per tick in `debug` mode later) |
+
+- All items live in one `holdings` table keyed by holder (`agent:`, `node:`, `escrow:`, `market:`). The ledger records every creation and destruction by cause, so conservation is checked as *held = created − destroyed* per resource; coins may be created only by `endowment`.
+- Not-yet-available actions are rejected with `not_permitted` and an explanation (institutions, governance: M4); `migrate.request` and cross-town channels return `cross_town_unreachable` until M6. `permitted_actions` in observations leaves them out.
+- Proposals arriving as raw dicts (later: from other towns) are validated by the engine: unknown `action_type` → `unknown_action`, bad parameters → `invalid_parameters`.
+- `conflict_lost` is used when a node had units at the start of the tick but earlier proposals in the seeded order took them; `node_depleted` when it was already empty.
+- A `forbid` rule also emits `governance.violation_attempted`.
 
 ## 11. Acceptance criteria
 
