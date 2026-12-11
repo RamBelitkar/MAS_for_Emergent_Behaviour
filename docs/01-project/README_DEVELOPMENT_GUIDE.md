@@ -36,9 +36,11 @@ Useful commands (available from M1):
 .venv/bin/python -m mas.config resolve configs/towns/town-a.yaml             # merged config + hash
 .venv/bin/python -m mas.config diff configs/experiments/dev-smoke.yaml isolated connected
 .venv/bin/python -m mas.contracts export-schema --out build/json-schema      # JSON Schema for the UI
+.venv/bin/python -m mas.town --config configs/towns/town-a.yaml --tick-ms 0 --max-ticks 500   # M2: headless town
+.venv/bin/python -m mas.town --config configs/towns/town-a.yaml --verify   # replay check of the stored run
 ```
 
-Later milestones add `cd apps/desktop && npm ci` (M5) and `python -m mas.dev up --towns 1 --agents mock` (M2). `uv` may be used instead of pip; the project only needs Python 3.11+.
+Later milestones add `cd apps/desktop && npm ci` (M5) and `python -m mas.dev up` for several towns (M6). `uv` may be used instead of pip; the project only needs Python 3.11+.
 
 ## 4. Workflow
 

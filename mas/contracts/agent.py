@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, StringConstraints, create_model, model_validator
 
 from mas.contracts.actions import ActionRequest, ActionType, Channel, OutcomeResult, RejectionReason
-from mas.contracts.base import Contract, IntentSummary, NonNegInt, Unit
+from mas.contracts.base import Contract, IntentSummary, Items, NonNegInt, PosInt, Unit
 from mas.contracts.ids import (
     AgentId,
     EventId,
@@ -25,6 +25,7 @@ from mas.contracts.ids import (
     RuleId,
     SimulationId,
     TownId,
+    TxId,
     UlidRef,
     VectorId,
 )
@@ -108,6 +109,26 @@ class RuleView(Contract):
     text: str
 
 
+class TradeOfferView(Contract):
+    """A bilateral trade proposal addressed to this agent and still open."""
+
+    tx_id: TxId
+    sender: AgentId = Field(alias="from")
+    offer: Items
+    request: Items
+    expires_at_tick: NonNegInt
+
+
+class MarketQuote(Contract):
+    """Best bid/ask and last price for one resource; only for agents at the market."""
+
+    market_id: LocationId
+    resource: str
+    best_bid: PosInt | None = None
+    best_ask: PosInt | None = None
+    last_price: PosInt | None = None
+
+
 class ObservationPacket(Contract):
     """The partial view an agent gets at the start of a decision cycle."""
 
@@ -121,6 +142,8 @@ class ObservationPacket(Contract):
     outcomes: list[OutcomeView] = Field(default_factory=list)
     recent_public_events: list[str] = Field(default_factory=list)
     rules_in_force: list[RuleView] = Field(default_factory=list)
+    open_trades: list[TradeOfferView] = Field(default_factory=list)
+    market_quotes: list[MarketQuote] = Field(default_factory=list)
     permitted_actions: list[ActionType] = Field(min_length=1)
 
     def evidence_ids(self) -> set[str]:
@@ -128,6 +151,7 @@ class ObservationPacket(Contract):
         ids: set[str] = {m.message_id for m in self.inbox}
         ids |= {o.proposal_id for o in self.outcomes}
         ids |= {r.rule_id for r in self.rules_in_force}
+        ids |= {t.tx_id for t in self.open_trades}
         return ids
 
 

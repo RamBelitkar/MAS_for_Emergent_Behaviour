@@ -1,6 +1,6 @@
 # World Simulation
 
-**Status:** Design
+**Status:** In progress (M2: map, time, weather, hazards, scheduled shocks, nodes, structures, needs, mortality; births and arrivals not yet)
 
 ## 1. Purpose and scope
 
@@ -65,6 +65,17 @@ world_template:
 
 Houses (shelter: reduces cold effects, raises safety need satisfaction), workshops (required for some recipes), storage (protects items from theft/decay), market stall. Each has durability that decays; repair uses resources. Owned by an agent or an institution.
 
+M2 values (in `mas/world/actions.py`; to move into the economy config when experiments need to vary them):
+
+| Structure | Cost | Ticks | Needs tools | Effect in M2 |
+|---|---|---|---|---|
+| house | 10 wood, 5 stone | 6 | yes | shelter for its owner (safety, no extra energy loss in storm/cold) |
+| workshop | 8 wood, 4 stone | 8 | **no** — tools are first made in a workshop | required by recipes with `requires.structure: workshop` at that location |
+| oven | 6 stone, 2 wood | 4 | yes | required by `bread` |
+| storage, market_stall | 6 wood / 4 wood | 4 / 3 | yes | none yet |
+
+Durability falls 0.01 per day; `repair` costs 2 wood and adds 0.3; a fire hazard removes 0.4.
+
 ## 7. Needs processes (per agent per tick)
 
 ```
@@ -74,7 +85,9 @@ safety  ← f(shelter, recent threats, neuroticism)
 belonging ← rises with time since last social interaction, scaled by extraversion
 knowledge ← rises slowly, lowered by exploring/researching/learning
 ```
-When `food` stays at 1.0 for `starvation_ticks`, health falls. Health 0 → `incapacitated`; whether agents can die is a world setting (`mortality: off|on`). Default **off** for most experiments (agents become incapacitated and recover slowly) to keep population constant.
+M2 rates per tick: energy −0.004 idle, −0.008 busy, +0.06 resting, −0.004 extra in storm/cold without a house; `rest` need = 1 − energy; belonging +0.003 × (0.5 + extraversion), knowledge +0.002 × (0.5 + openness); eating one food lowers `food` by 0.25. Needs crossing 0.5 or 0.8 emit `agent.need_changed`.
+
+When `food` stays at 1.0 for `starvation_ticks`, health falls. Health 0 → `incapacitated`; whether agents can die is a world setting (`mortality: off|on`). Default **off** for most experiments (agents become incapacitated and recover slowly) to keep population constant. M2: starving health −0.02 per tick; incapacitated agents recover +0.005 per tick whatever their needs and become active again at 0.3 health.
 
 ## 8. Population processes
 
@@ -118,7 +131,9 @@ needs:
 
 ## 13. Implementation notes
 
-`mas/world/simulation/` — `map.py` (networkx graph, shortest paths), `time.py`, `weather.py`, `nodes.py`, `needs.py`, `population.py`, `random_events.py`. All per-tick processes are pure functions `(state, rng, tick) -> list[Change]` applied by the engine, which makes them easy to unit-test.
+`mas/world/processes.py` (per-tick processes, in this order: environment, finished activities, needs and health, node regeneration, daily spoilage and decay, expiry of trades, orders, messages and commitments), `mas/world/clock.py` (time), `mas/world/setup.py` (initial state: nodes scaled by `resource_level`, roles by largest remainder, traits with optional Gaussian-copula correlations, endowments). The map is a small graph; shortest paths are precomputed (Floyd–Warshall) instead of using networkx.
+
+Every random draw uses a stream derived from `(seed, town, purpose, tick)`, so a tick depends only on the state before it — which is what makes resume and replay exact. Weather changes every quarter day: it stays with probability 0.5, otherwise it is drawn from the season's distribution. Hazards are drawn once a day at `hazards.rate_per_day`: flood (a node loses 20%), fire (a structure loses 0.4 durability), illness (an agent loses 0.2 health). Scheduled-event `effect` keys: `<resource>.regen`, `travel`, `hunger` (multipliers while the shock lasts). `births`/`arrivals` raise a setup error until they are implemented.
 
 ## 14. Acceptance criteria
 

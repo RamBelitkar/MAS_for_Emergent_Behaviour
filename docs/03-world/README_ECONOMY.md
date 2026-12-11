@@ -1,6 +1,6 @@
 # Economy
 
-**Status:** Design
+**Status:** In progress (M2: inventories, recipes, bilateral trade with escrow, market order book, spoilage; cross-town trade in M6)
 
 ## 1. Purpose and scope
 
@@ -100,7 +100,7 @@ economy:
 
 ## 13. Implementation notes
 
-`mas/world/economy/` — `inventory.py`, `recipes.py`, `trade.py` (escrow state machine), `market.py` (order book, deterministic matching), `valuation.py`.
+M2: `mas/world/actions.py` (gather, craft, give, trade.*), `mas/world/market.py` (order book: reservations in `market:<order>` holdings, price-time priority, fill at the resting price, refund of a higher buy limit, expiry after `order_ttl`), `mas/world/state.py` (`Ledger`). Gathering with tools yields ×1.5 and wears a tool with probability 0.1; skill adds a seeded bonus. Spoilage is a daily binomial draw per perishable resource held by agents. Closed trade proposals stay in the state for 50 ticks so a late accept gets `expired` rather than `target_unavailable`. Storage structures do not yet protect items; valuation (`valuation.py`) comes with the observer metrics (M7).
 
 ## 14. Acceptance criteria
 

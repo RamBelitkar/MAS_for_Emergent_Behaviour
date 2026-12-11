@@ -59,6 +59,8 @@ Output: **observation packet**:
   "permitted_actions": ["move", "gather", "trade.propose", "market.order", "communication.send", "rest", "wait"]
 }
 ```
+Two more lists appear when relevant: `open_trades` (trade proposals addressed to the agent: `tx_id`, `from`, `offer`, `request`, `expires_at_tick`) and `market_quotes` (best bid, best ask and last price per resource, only while the agent is at a market).
+
 Partial information: only what is in the agent's location, inbox, public board and its own body. Size is capped (`observation.max_items` per list, most relevant first).
 
 ### Step 2 — Update beliefs (LLM)

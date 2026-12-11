@@ -1,6 +1,6 @@
 # Backup and Recovery
 
-**Status:** Design
+**Status:** In progress (M2: crash recovery and replay check; snapshot files, backups and forks later)
 
 ## 1. Purpose and scope
 
@@ -35,7 +35,7 @@ Event logs exist in two places (town and observer) during a run — a natural se
 
 ## 5. Restoring a town
 
-**After a crash (same PC):** `python -m mas.town --config … --resume` — automatic from the latest checkpoint.
+**After a crash (same PC):** `python -m mas.town --config … --resume` — continues from the last committed tick (the current state is committed with every tick's events).
 
 **After disk loss (new PC):**
 1. Copy the latest snapshot from the observer PC (`runs/<id>/` or backup) to `data/`.
@@ -46,6 +46,8 @@ Event logs exist in two places (town and observer) during a run — a natural se
 ## 6. Replay
 
 Rebuilding state from events alone (no models) is always possible because every state change is an event. Uses: recovery, verification (`state_hash` match), re-exporting datasets, testing new analyses on old runs.
+
+Implemented check (M2): `python -m mas.town --config … --verify` starts from the first checkpoint, feeds the World Engine the decisions recorded in `agent.decision_proposed` events, and compares every regenerated world event with the log and every later checkpoint (and the final state) with the regenerated state. Continuous processes (needs, regeneration) are re-simulated from the seed rather than read from events, which is why the replay needs the same code version.
 
 ## 7. Forking a run
 
