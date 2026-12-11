@@ -7,6 +7,7 @@ from typing import Any
 
 from mas.contracts.models import GenerateRequest, GenerateResult, ModelInfo
 from mas.models.adapters.base import AdapterError, HttpAdapter, ProviderError
+from mas.models.schema import strip_thinking
 
 
 def _as_dict(obj: object, what: str) -> dict[str, Any]:
@@ -34,13 +35,15 @@ class OllamaAdapter(HttpAdapter):
         }
         if req.json_schema is not None and self.profile.structured_output != "none":
             body["format"] = req.json_schema
+        if self.profile.thinking != "default":
+            body["think"] = self.profile.thinking == "on"  # Ollama returns thinking separately; dropped
         started = time.monotonic()
         data = _as_dict(await self.request("POST", "/api/chat", json=body, timeout=req.timeout_s), "chat")
         message = data.get("message")
         if not isinstance(message, dict) or not isinstance(message.get("content"), str):
             raise ProviderError("bad_response", "chat: no message content")
         return GenerateResult(
-            text=message["content"],
+            text=strip_thinking(message["content"]),
             prompt_tokens=int(data.get("prompt_eval_count") or 0),
             completion_tokens=int(data.get("eval_count") or 0),
             latency_ms=int((time.monotonic() - started) * 1000),

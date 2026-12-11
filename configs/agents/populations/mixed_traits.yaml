@@ -1,4 +1,4 @@
-# LLM population with varied traits and two models (README_CONFIGURATION §4.3, README_AGENT_PERSONALITY §6).
+# LLM population with varied traits and two open model families (8 GB+ GPU) (README_CONFIGURATION §4.3, README_AGENT_PERSONALITY §6).
 population:
   count: 12
   role_mix: { resident.generalist: 0.4, specialist.gatherer: 0.2, specialist.builder: 0.1,
@@ -12,7 +12,7 @@ population:
     risk_tolerance:    { dist: uniform, low: 0.1, high: 0.9 }
   model_assignment:
     strategy: weighted
-    weights: { llama-8b: 0.5, qwen-7b: 0.5 }
+    weights: { qwen3-8b: 0.5, mistral-7b: 0.5 }
   agent_kind: llm
 memory:
   embedding_profile: embed-nomic

@@ -42,7 +42,7 @@ Useful commands (available from M1):
 .venv/bin/python -m mas.town --config configs/towns/town-a.yaml --set population.agent_kind=llm \
     --set clock.mode=lockstep --db data/dry.sqlite --max-ticks 200 --tick-ms 0         # M3 pipeline, mock model
 .venv/bin/python -m mas.town --config configs/towns/town-a-llm.yaml --max-ticks 200   # M3: real model (Ollama)
-.venv/bin/python -m mas.agents.sensitivity --profile qwen-3b --repeats 10           # trait sensitivity table
+.venv/bin/python -m mas.agents.sensitivity --profile qwen3-4b --repeats 10           # trait sensitivity table
 .venv/bin/python -m pytest -m llm -s tests/integration/test_llm_live.py             # live M3 gate (GPU PC)
 ```
 

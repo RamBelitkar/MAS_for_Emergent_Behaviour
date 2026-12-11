@@ -101,4 +101,4 @@ Agreement alone is not conformity; concentration alone is not collusion. Each de
 ## 10. Open questions
 
 - Final number of repeats per condition: set after the pilot (target ≥ 5).
-- Whether hosted models are allowed in any condition (cost, reproducibility of closed models).
+- Resolved: only open-weight models run locally are used (reproducibility, cost, privacy); see [README_OPEN_MODELS](../02-agents/README_OPEN_MODELS.md).

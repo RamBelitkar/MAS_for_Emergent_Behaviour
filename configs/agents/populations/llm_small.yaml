@@ -1,4 +1,5 @@
-# Ten LLM agents on one small local model: the M3 gate run (README_AGENT_RUNTIME §11).
+# Ten LLM agents on one small open model that fits a 6 GB GPU: the M3 gate run (README_AGENT_RUNTIME §11).
+# Another model: --set population.model_assignment.profile=gemma3-4b (see docs/02-agents/README_OPEN_MODELS.md).
 population:
   count: 10
   role_mix: { resident.generalist: 0.4, specialist.gatherer: 0.2, specialist.builder: 0.1,
@@ -10,7 +11,7 @@ population:
     agreeableness:     { dist: uniform, low: 0.1, high: 0.9 }
     neuroticism:       { dist: uniform, low: 0.1, high: 0.9 }
     risk_tolerance:    { dist: uniform, low: 0.1, high: 0.9 }
-  model_assignment: { strategy: single, profile: qwen-3b }
+  model_assignment: { strategy: single, profile: qwen3-4b }
   agent_kind: llm
 memory:
   embedding_profile: embed-nomic

@@ -98,7 +98,7 @@ population:
     risk_tolerance:  { dist: uniform, low: 0.1, high: 0.9 }
   model_assignment:
     strategy: weighted          # single | weighted | per_role | per_town | explicit
-    weights: { llama-8b: 0.5, qwen-7b: 0.5 }
+    weights: { qwen3-8b: 0.5, mistral-7b: 0.5 }
   agent_kind: llm               # llm | mock | mock_scenario
 memory:
   embedding_profile: embed-nomic
@@ -108,10 +108,12 @@ memory:
 ### 4.4 model profiles
 ```yaml
 model_profile:
-  id: qwen-7b
-  provider: ollama              # ollama | openai_compat | anthropic | mock
+  id: qwen3-8b
+  provider: ollama              # ollama | openai_compat | mock (open-weight models only)
   endpoint: http://127.0.0.1:11434
-  model: qwen2.5:7b-instruct
+  model: qwen3:8b
+  family: qwen3                 # catalogue fields: family, params_b, license, vram_gb
+  thinking: "off"               # "default" | "off" | "on" (quote it: bare on/off is a YAML boolean)
   digest: null                  # filled automatically at run start
   temperature: 0.7
   top_p: 0.9
@@ -179,7 +181,7 @@ experiment:
 
 ## 6. Secrets
 
-API keys and private keys are never placed in config files. Configs reference environment variables (`api_key_env: ANTHROPIC_API_KEY`) or key file paths under `keys/`, which is git-ignored. Resolved configs written to disk show `***` for secrets.
+API keys and private keys are never placed in config files. Configs reference environment variables (`api_key_env: LAB_LLM_KEY`, only for a secured lab model server) or key file paths under `keys/`, which is git-ignored. Resolved configs written to disk show `***` for secrets.
 
 ## 7. Implementation notes
 

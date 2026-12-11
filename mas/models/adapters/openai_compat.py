@@ -7,6 +7,7 @@ from typing import Any
 
 from mas.contracts.models import GenerateRequest, GenerateResult, ModelInfo
 from mas.models.adapters.base import AdapterError, HttpAdapter, ProviderError
+from mas.models.schema import strip_thinking
 
 
 class OpenAICompatAdapter(HttpAdapter):
@@ -25,6 +26,9 @@ class OpenAICompatAdapter(HttpAdapter):
                 "type": "json_schema",
                 "json_schema": {"name": "response", "schema": req.json_schema},
             }
+        if self.profile.thinking != "default":
+            # vLLM / SGLang chat-template switch for Qwen3-style models; reasoning_content is dropped
+            body["chat_template_kwargs"] = {"enable_thinking": self.profile.thinking == "on"}
         started = time.monotonic()
         data = await self.request("POST", "/v1/chat/completions", json=body, timeout=req.timeout_s)
         try:
@@ -35,7 +39,7 @@ class OpenAICompatAdapter(HttpAdapter):
         except (AssertionError, KeyError, IndexError, TypeError) as exc:
             raise ProviderError("bad_response", "chat: no message content") from exc
         return GenerateResult(
-            text=text,
+            text=strip_thinking(text),
             prompt_tokens=int(usage.get("prompt_tokens") or 0),
             completion_tokens=int(usage.get("completion_tokens") or 0),
             latency_ms=int((time.monotonic() - started) * 1000),

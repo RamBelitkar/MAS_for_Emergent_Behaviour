@@ -436,18 +436,12 @@ def test_profile_concurrency_defers_decisions(tmp_path):
     store.close()
 
 
-def test_unknown_provider_is_refused_at_setup(tmp_path):
-    from mas.world.setup import SetupError
+def test_paid_hosted_providers_are_not_accepted():
+    import pytest
+    from pydantic import ValidationError
 
-    rt_sets = {**LLM}
-    r = resolved(**rt_sets)
-    r.config.model_profiles["mock"] = ModelProfile(id="mock", provider="anthropic", model="x")
-    try:
-        TownRuntime.create(r, tmp_path / "t.sqlite")
-    except SetupError as exc:
-        assert "no adapter" in str(exc)
-    else:
-        raise AssertionError("expected SetupError")
+    with pytest.raises(ValidationError):
+        ModelProfile(id="x", provider="anthropic", model="x")
 
 
 def test_generate_result_shape():

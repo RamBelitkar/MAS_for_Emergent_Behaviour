@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
+
+_THINK = re.compile(r"<think>.*?</think>", re.S)
 
 _DROP = {"title"}
 
@@ -56,3 +59,18 @@ def extract_json(text: str) -> Any:
         return json.loads(s[start : end + 1])
     except json.JSONDecodeError as exc:
         raise ValueError(f"invalid JSON: {exc.msg} at position {exc.pos}") from None
+
+
+def strip_thinking(text: str) -> str:
+    """Remove a reasoning model's thinking (``<think>…</think>``) from its answer.
+
+    Thinking is chain-of-thought: it is never validated, stored or sent back to the model
+    (AGENTS.md §4). An unclosed ``<think>`` leaves nothing usable; a lone ``</think>`` (some
+    templates open the block in the prompt) keeps only what follows it.
+    """
+    out = _THINK.sub("", text)
+    if "</think>" in out:
+        out = out.rsplit("</think>", 1)[1]
+    if "<think>" in out:
+        out = out.split("<think>", 1)[0]
+    return out.strip()

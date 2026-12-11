@@ -1,6 +1,6 @@
 # Agent Model Routing
 
-**Status:** Implemented (M3: `ollama`, `openai_compat`, `mock`; the `anthropic` adapter is not written yet and setup refuses it)
+**Status:** Implemented (M3: `ollama`, `openai_compat`, `mock`; open-weight models only, see [README_OPEN_MODELS](README_OPEN_MODELS.md))
 
 ## 1. Purpose and scope
 
@@ -19,19 +19,19 @@ Town PCs have GPUs. Expected setups (to be confirmed by measurement, see [README
 
 | GPU VRAM | Suggested models (quantised Q4/Q5) | Notes |
 |---|---|---|
-| 8–12 GB | 7–8B (Llama 3.x 8B, Qwen2.5 7B, Mistral 7B, Gemma 2 9B) | one model loaded |
-| 16–24 GB | 12–14B (Qwen2.5 14B, Phi-4 14B) or two 7–8B models | |
+| 6 GB | 4B (Qwen3 4B, Gemma 3 4B) | development, pilots |
+| 8–12 GB | 7–8B (Qwen3 8B, DeepSeek-R1 8B, Mistral 7B), Gemma 3 12B | one model loaded |
+| 16–24 GB | 14B (Qwen3 14B, Phi-4 14B, DeepSeek-R1 14B) or two 7–8B models | |
 | ≥ 24 GB with vLLM | 7–14B with high concurrency | best throughput |
 
-Model choice is an experimental variable; the router must allow any mix.
+Model choice is an experimental variable; the router must allow any mix. The catalogue, licences and setup script are in [README_OPEN_MODELS](README_OPEN_MODELS.md).
 
 ## 4. Providers
 
 | Provider | Adapter | Structured output | Notes |
 |---|---|---|---|
 | `ollama` | `/api/chat` | `format: <json schema>` | default; easy model management |
-| `openai_compat` | `/v1/chat/completions` | `response_format: json_schema` (vLLM guided decoding) | vLLM, llama.cpp server, LM Studio, hosted OpenAI-compatible |
-| `anthropic` | Messages API | tool use with input schema | optional hosted condition; key from env |
+| `openai_compat` | `/v1/chat/completions` | `response_format: json_schema` (vLLM guided decoding) | vLLM, llama.cpp server, LM Studio on lab machines |
 | `mock` | in-process | always valid | tests |
 
 All adapters implement:
@@ -86,17 +86,22 @@ At run start the router records for each profile: provider, model name, **digest
 One profile per file, `configs/model_profiles/<id>.yaml`; a town or population refers to profiles by `id`.
 
 ```yaml
-# configs/model_profiles/llama-8b.yaml
+# configs/model_profiles/qwen3-8b.yaml
 model_profile:
-  id: llama-8b
+  id: qwen3-8b
   role: decision
   provider: ollama
   endpoint: http://127.0.0.1:11434
-  model: llama3.1:8b-instruct-q5_K_M
+  model: qwen3:8b
+  family: qwen3
+  params_b: 8.2
+  license: Apache-2.0
+  vram_gb: 7.5
+  thinking: "off"               # "default" | "off" | "on"; thinking text is never stored
   temperature: 0.7
-  max_output_tokens: 600
+  max_output_tokens: 800
   context_window: 8192
-  timeout_s: 60
+  timeout_s: 120
   retries: 2
   max_concurrency: 4
   fallback_profile: null
@@ -122,7 +127,9 @@ M3 details:
 - At run start `describe()` asks each profile's server for model digest, quantisation, context length and server version and logs `model.profile_described`; a missing model is logged as unavailable. The run manifest (M8) will copy these.
 - Each call carries a seed derived from (run seed, town, agent, purpose, tick).
 - The mock provider's default responder reads the prompt's JSON blocks and gives simple valid answers; tests inject their own responders. It is for tests and dry runs only.
-- Not yet: the `anthropic` adapter, the start-up check of `OLLAMA_NUM_PARALLEL`, adapting observation size to a model's context window.
+- `thinking`: Ollama gets `think: true|false`, `openai_compat` gets `chat_template_kwargs.enable_thinking`; `"default"` sends nothing. Both adapters strip `<think>…</think>` before validation (`schema.strip_thinking`), so reasoning text is never validated, logged or stored; its tokens are still counted.
+- There is no paid or hosted provider; `ModelProfile.provider` accepts only `ollama`, `openai_compat` and `mock`.
+- Not yet: the start-up check of `OLLAMA_NUM_PARALLEL`, adapting observation size to a model's context window.
 
 ## 12. Acceptance criteria
 
