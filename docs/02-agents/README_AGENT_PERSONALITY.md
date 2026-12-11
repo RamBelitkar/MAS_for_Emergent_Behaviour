@@ -1,6 +1,6 @@
 # Agent Personality, Motivation and Behavioural Diversity
 
-**Status:** Design
+**Status:** In progress (M3: trait rendering and the trait sensitivity script; value/ambition pools, backgrounds and the saved population file are not implemented yet)
 
 ## 1. Purpose and scope
 
@@ -76,7 +76,11 @@ Computed by the observer ([README_BEHAVIOUR_ANALYSIS](../05-research/README_BEHA
 
 ## 10. Implementation notes
 
-`mas/agents/personality/` — `traits.py` (model + rendering), `generate.py`, `pools.py`. Prompt fragment template `prompts/personality.j2` (versioned).
+- Trait sampling is in `mas/world/setup.py` (M2, part of the initial state).
+- `mas/agents/personality.py` — `render_traits` with one fixed table of neutral low/high descriptions; version `personality-1` is part of the prompt version.
+- `mas/agents/sensitivity.py` — `python -m mas.agents.sensitivity --profile <id> [--traits …] [--repeats N]`: five fixed situations, one trait at 0.1 vs 0.9 (others 0.5), table of total variation distance between the two action distributions per situation, against a noise floor from two identical groups.
+- Setup refuses `population.values` / `population.ambition` until the pools exist, so they cannot be silently ignored.
+- `tests/unit/agents/test_prompts.py` checks every template, trait description and subagent task for group-outcome words.
 
 ## 11. Acceptance criteria
 

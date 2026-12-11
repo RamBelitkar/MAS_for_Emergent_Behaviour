@@ -566,6 +566,21 @@ class ModelCallCompleted(Payload):
     error_class: str | None = None
 
 
+class ModelProfileDescribed(Payload):
+    """Recorded at run start for every profile in use (README_AGENT_MODEL_ROUTING §8)."""
+
+    profile_id: str
+    provider: str
+    model: str
+    endpoint: str | None = None
+    digest: str | None = None
+    quantization: str | None = None
+    context_length: PosInt | None = None
+    server_version: str | None = None
+    available: bool = True
+    error: str | None = Field(default=None, max_length=300)
+
+
 class EndpointUnavailable(Payload):
     profile_id: str
     endpoint: str
@@ -713,6 +728,7 @@ EVENT_TYPES: dict[str, type[Payload]] = {
     # model / observer / mitigation
     "model.call_completed": ModelCallCompleted,
     "model.endpoint_unavailable": EndpointUnavailable,
+    "model.profile_described": ModelProfileDescribed,
     "observer.pattern_detected": PatternDetected,
     "observer.prediction_made": PredictionMade,
     "mitigation.intervention_applied": InterventionApplied,

@@ -44,8 +44,15 @@ class Scheduler:
         rng = make_rng(self.seed, self.town_id, agent_id, "scheduler-start")
         self.state.next_tick[agent_id] = tick + 1 + int(rng.integers(self.cfg.default_decision_interval))
 
-    def due(self, tick: int, available: Iterable[str], urgent: Iterable[str]) -> list[str]:
-        """Agents that decide this tick: urgent first, then in a seeded order."""
+    def due(
+        self, tick: int, available: Iterable[str], urgent: Iterable[str], limit: int | None = None
+    ) -> tuple[list[str], list[str]]:
+        """Agents that decide this tick, urgent first then in a seeded order, and those deferred.
+
+        ``limit`` caps the number chosen (default ``max_concurrent_decisions``); the runtime
+        passes the free capacity when decisions are still in flight. Deferred agents gain
+        priority next time (README_AGENT_RUNTIME §5).
+        """
         avail = set(available)
         urgent_set = {
             a
@@ -57,10 +64,18 @@ class Scheduler:
         order = make_rng(self.seed, self.town_id, "scheduler-order", tick).permutation(len(chosen)).tolist()
         ranked = [chosen[i] for i in order]
         ranked.sort(key=lambda a: (a not in urgent_set, -self.state.deferrals.get(a, 0)))
-        limit = self.cfg.max_concurrent_decisions
-        for a in ranked[limit:]:
-            self.state.deferrals[a] = self.state.deferrals.get(a, 0) + 1
-        return ranked[:limit]
+        cap = (
+            self.cfg.max_concurrent_decisions
+            if limit is None
+            else max(0, min(limit, self.cfg.max_concurrent_decisions))
+        )
+        for a in ranked[cap:]:
+            self.defer(a)
+        return ranked[:cap], ranked[cap:]
+
+    def defer(self, agent_id: str) -> int:
+        self.state.deferrals[agent_id] = self.state.deferrals.get(agent_id, 0) + 1
+        return self.state.deferrals[agent_id]
 
     def decided(self, agent_id: str, tick: int, traits: Traits) -> None:
         rng = make_rng(self.seed, self.town_id, agent_id, "scheduler", tick)

@@ -3,6 +3,7 @@
 python -m mas.town --config configs/towns/town-a.yaml                 # new run
 python -m mas.town --config configs/towns/town-a.yaml --resume        # continue after a stop or crash
 python -m mas.town --config configs/towns/town-a.yaml --verify        # replay check of a stored run
+python -m mas.town --config configs/towns/town-a.yaml --report        # decisions, model telemetry, memory
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from pathlib import Path
 from mas.config.loader import ConfigError, load_town, parse_set
 from mas.storage.store import StoreError, TownStore
 from mas.town.replay import verify
+from mas.town.report import format_report, summarize
 from mas.town.runtime import TownRuntime
 from mas.world.setup import SetupError
 
@@ -33,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-ticks", type=int, help="stop at this tick (default: simulation.max_ticks)")
     ap.add_argument("--tick-ms", type=int, help="minimum wall-clock ms per tick (default: clock.tick_ms)")
     ap.add_argument("--verify", action="store_true", help="replay the stored run and compare (no simulation)")
+    ap.add_argument("--report", action="store_true", help="summarise the stored run (no simulation)")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
 
@@ -42,6 +45,12 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
     db = Path(args.db or resolved.config.town.storage.path)
+
+    if args.report:
+        store = TownStore(db, readonly=True)
+        print(format_report(summarize(store)))
+        store.close()
+        return 0
 
     if args.verify:
         store = TownStore(db, readonly=True)

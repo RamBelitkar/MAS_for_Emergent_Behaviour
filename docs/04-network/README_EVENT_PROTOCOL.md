@@ -205,6 +205,7 @@ Fields that are already in the envelope are not repeated in payloads: the acting
 |---|---|
 | `model.call_completed` | agent, profile, provider, model name + digest, purpose, prompt and completion tokens, latency, queue wait, attempt, success, error class |
 | `model.endpoint_unavailable` | profile, endpoint, error |
+| `model.profile_described` | profile, provider, model, endpoint, digest, quantisation, context length, server version, available, error (recorded at run start, README_AGENT_MODEL_ROUTING §8) |
 
 ### Observer and mitigation
 | Event | Payload |

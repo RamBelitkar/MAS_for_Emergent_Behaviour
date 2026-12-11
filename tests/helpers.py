@@ -8,9 +8,10 @@ from typing import Any
 
 from mas.config.loader import ResolvedTown, load_town
 from mas.contracts.actions import ActionProposal, ActionType
+from mas.contracts.events.emitted import Emitted
 from mas.contracts.ids import new_id
 from mas.rng import make_rng
-from mas.world.engine import Emitted, WorldEngine
+from mas.world.engine import WorldEngine
 from mas.world.setup import build_initial_state
 
 REPO = Path(__file__).resolve().parents[1]

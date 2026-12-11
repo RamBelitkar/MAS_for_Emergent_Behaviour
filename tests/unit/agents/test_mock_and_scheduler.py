@@ -49,12 +49,17 @@ def test_mock_eats_when_hungry_and_answers_trades():
     assert r.decision.action is not None and r.decision.action.action_type == ActionType.EAT
 
 
-def test_mock_does_not_import_world():
-    for path in (REPO / "mas" / "agents").rglob("*.py"):
-        tree = ast.parse(path.read_text())
-        mods = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        mods |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-        assert not any(m.startswith("mas.world") for m in mods), path
+def test_agents_and_models_do_not_import_world_town_or_storage():
+    # agents reach the world only through observations, knowledge views, proposals and outcomes
+    for pkg, banned in (
+        ("agents", ("mas.world", "mas.town", "mas.storage")),
+        ("models", ("mas.world", "mas.town", "mas.storage", "mas.agents")),
+    ):
+        for path in (REPO / "mas" / pkg).rglob("*.py"):
+            tree = ast.parse(path.read_text())
+            mods = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+            mods |= {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+            assert not any(m.startswith(banned) for m in mods), path
 
 
 def test_world_does_not_import_agents():
@@ -70,16 +75,19 @@ def test_scheduler_timer_urgency_wake_and_limit():
     for a in agents:
         s.register(a, 0)
     assert all(1 <= s.state.next_tick[a] <= 6 for a in agents)
-    due = s.due(10, agents, urgent=[agents[4]])
+    due, deferred = s.due(10, agents, urgent=[agents[4]])
     assert len(due) == 2 and due[0] == agents[4]  # urgent first, capped at the limit
-    assert s.state.deferrals  # the rest were deferred
+    assert sorted(deferred) == sorted(set(agents) - set(due))
+    assert set(s.state.deferrals) == set(deferred)  # the rest were deferred
     for a in due:
         s.decided(a, 10, Traits())
     assert all(s.state.next_tick[a] > 10 for a in due)
     s.wake([due[0]], 11)
     assert s.state.next_tick[due[0]] == 12
-    later = s.due(11, agents, urgent=[])
+    later, _ = s.due(11, agents, urgent=[])
     assert set(later).isdisjoint(due)  # deferred agents get priority
+    limited, rest = s.due(11, agents, urgent=[], limit=1)  # free capacity passed by the runtime
+    assert len(limited) == 1 and len(rest) >= 1
 
 
 def test_observation_contains_only_local_information():

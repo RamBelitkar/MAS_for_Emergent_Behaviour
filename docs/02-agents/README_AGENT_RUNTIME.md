@@ -1,6 +1,6 @@
 # Agent Runtime
 
-**Status:** In progress (M2: scheduler and mock agents; LLM agents and the GPU queue in M3)
+**Status:** Implemented (M2: scheduler and mock agents; M3: LLM agents, GPU queue, failure handling). `mock_scenario` agents arrive with observer calibration (M7)
 
 ## 1. Purpose and scope
 
@@ -64,11 +64,13 @@ Time model: the simulation clock does **not** wait for model calls by default (`
 
 | Failure | Handling | Event |
 |---|---|---|
-| Model timeout | retry with backoff, then `wait` | `model.call_completed` (success=false) |
-| Invalid JSON / schema error | retry with the validation error appended (max `retries`) | `agent.decision_invalid` |
-| Action not in the agent's permitted list | treated as invalid output | `agent.decision_invalid` |
-| Model server down | agent marked `unavailable` for `backoff_ticks`; town keeps running; operator alert | `model.endpoint_unavailable` |
-| Exception in runtime code | cycle aborted, agent rescheduled, error logged with trace | `town.error_logged` |
+| Model timeout / refused connection / HTTP 5xx | retry with backoff 1 s, 2 s, 4 s… (profile `retries`); when exhausted, as "server down" | `model.call_completed` (success=false) |
+| Invalid JSON / schema error / failed evidence check | retry with the validation error appended (max `agent_runtime.retries`); then a `wait` proposal with intent "No usable decision; waiting." and nothing subjective applied | `agent.decision_invalid` (one per invalid answer) |
+| Action not in the agent's permitted list | treated as invalid output (the error names the allowed actions) | `agent.decision_invalid` |
+| Model server down | the decision is lost; every agent on that profile is not scheduled for `backoff_ticks`; the town clock and world processes keep running. Agents' world status is not changed (the World Engine owns it) | `model.endpoint_unavailable`, `agent.decision_lost` (reason `model_unavailable`) |
+| Server refuses the request (HTTP 4xx, unknown model) | not retried; the decision is lost | `agent.decision_lost` (reason `model_error: …`) |
+| Exception in runtime code | cycle aborted, agent rescheduled, error logged with the failing file and line | `town.error_logged`, `agent.decision_lost` |
+| Town stops or crashes with decisions in flight | in-flight decisions are cancelled; on resume they are recorded as lost | `agent.decision_lost` |
 
 Malformed output is **never** executed. The rate of invalid outputs per model is a reported metric.
 
@@ -103,7 +105,9 @@ clock:
 
 - `mas/agents/scheduler.py` — `Scheduler`: timer (interval × (1.25 − 0.5 × conscientiousness) ± jitter), urgency (`food` or `rest` need ≥ `urgent_need_threshold`), event wake-ups (`wake_on` events whose subject is the agent), `min_decision_gap`, town-wide `max_concurrent_decisions` with deferral counts giving priority. Its state is part of the town snapshot. *(M2)*
 - `mas/agents/mock.py` — `MockAgent.decide(observation, rng) -> ModelResponse`: ordered, trait-driven rules (answer trade offers, eat, rest, find food, talk, propose trades, give, sell, craft, build, explore/research, make commitments, gather). Rules look only at the agent's own observation and starting knowledge. *(M2)*
-- `mas/agents/runtime.py` — `AgentRuntime` (async task management, model calls) and `mas/agents/base.py` (`Agent` protocol, `LLMAgent`) arrive in M3; in M2 the town runtime calls mock agents directly.
+- `mas/agents/runtime.py` — `AgentRuntime` *(M3)*: one asyncio task per decision cycle (at most one per agent), per-profile `max_concurrency` check before starting (otherwise `agent.decision_deferred`), `settle()` for the lockstep clock, `collect()` applies finished cycles in agent order, profile backoff, memory forgetting each `memory.forgetting.every_ticks`, and the agent part of the snapshot (minds, in-flight start ticks, backoff). Mock agents are still called directly by the town runtime.
+- `mas/agents/llm.py` — `LLMAgent.run_cycle` *(M3)*: retrieval → model call(s) → validation → embedding of memory candidates → reflection when due. It changes nothing itself: the returned `CycleResult.apply` makes all subjective changes when the town collects the result, right before the commit, so state and events are always written together.
+- The town runtime passes each LLM agent a `KnowledgeView` with its observation: the public map with travel times, the agent's known resource spots and recipes (starting knowledge plus what `explore`/`research` taught it) and structure costs. Agents still never read the world state.
 - All randomness from `numpy.random.Generator` seeded with `(run_seed, town_id, agent_id, purpose, tick)`.
 
 ## 11. Acceptance criteria

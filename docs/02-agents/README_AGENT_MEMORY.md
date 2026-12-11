@@ -1,6 +1,6 @@
 # Agent Memory
 
-**Status:** Design
+**Status:** Implemented (M3)
 
 ## 1. Purpose and scope
 
@@ -102,7 +102,14 @@ memory:
 
 ## 11. Implementation notes
 
-`mas/agents/memory/` — `store.py` (repository), `score.py`, `retrieve.py`, `reflect.py`, `forget.py`, `embed.py` (calls router with embedding profile, caches by text hash).
+`mas/agents/memory.py` — `MemorySystem` (write, retrieve, touch, forget) and `Embedder` (router call with the embedding profile; cache by text hash, bounded LRU). Reflection is in `mas/agents/llm.py`. Records and vectors are stored in the town store's `memories` and `memory_vectors` tables, upserted in the same transaction as the tick that changed them ([README_DATABASE](../07-operations/README_DATABASE.md) §7a).
+
+M3 details:
+- Writing is split: embeddings are computed during the decision cycle; dedupe, scoring and storing happen when the cycle is collected, so memory changes are committed together with their `memory.created` events.
+- Without `embedding_profile` a deterministic hashed bag-of-words vector (64 dimensions) is used, so tests and mock runs need no model. If the embedding server fails, the memory is stored without a vector (relevance 0).
+- Automatic candidates: every delivered message (type `social`, source `told_by:<sender>`) and every non-accepted outcome of the agent's own proposals (type `episodic`, with the intent it had). Beliefs pushed out by `lifecycle.beliefs.max_active` become `semantic` memories.
+- `source_event_ids` stays empty for now (event IDs are assigned after the cycle); provenance is the `source` field plus the tick.
+- Not yet: commitment memories and the "commitments due soon are always included" rule (commitments are world objects; they reach the agent in M4 with relationships). Checkpoints do not contain memories, so restoring an *older* checkpoint is not supported for LLM runs yet; resuming the current run is.
 
 ## 12. Acceptance criteria
 

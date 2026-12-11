@@ -15,6 +15,7 @@ from mas.contracts.actions import ActionRequest, ActionType, Channel, OutcomeRes
 from mas.contracts.base import Contract, IntentSummary, Items, NonNegInt, PosInt, Unit
 from mas.contracts.ids import (
     AgentId,
+    BeliefId,
     EventId,
     GoalId,
     LocationId,
@@ -313,3 +314,96 @@ class AgentBundle(Contract):
     relationship_summary: list[str] = Field(default_factory=list)
     origin_town_id: TownId
     tx_id: UlidRef
+
+
+# ---------------------------------------------------------------- what an agent knows
+class PlaceView(Contract):
+    location_id: LocationId
+    kind: str
+    routes: dict[LocationId, PosInt] = Field(default_factory=dict)  # neighbour -> travel ticks
+
+
+class NodeKnowledge(Contract):
+    node_id: NodeId
+    location: LocationId
+    resource: str
+
+
+class RecipeKnowledge(Contract):
+    recipe_id: str
+    inputs: dict[str, PosInt] = Field(default_factory=dict)
+    outputs: dict[str, PosInt]
+    ticks: PosInt
+    needs_structure: str | None = None
+
+
+class StructureKnowledge(Contract):
+    structure_type: str
+    cost: dict[str, PosInt]
+    ticks: PosInt
+    needs_tools: bool
+
+
+class KnowledgeView(Contract):
+    """Stable facts the agent knows, passed with each observation.
+
+    The public map, the agent's own starting knowledge and what it has since learned through
+    ``explore``/``research``. Built by the town runtime from the world state; the agent never
+    reads the world state itself (README_ARCHITECTURE: agents talk to the world only through
+    observations, proposals and outcomes).
+    """
+
+    display_name: str
+    town_name: str
+    role: str
+    home: LocationId | None = None
+    places: list[PlaceView] = Field(default_factory=list)
+    known_nodes: list[NodeKnowledge] = Field(default_factory=list)
+    known_recipes: list[RecipeKnowledge] = Field(default_factory=list)
+    structures: list[StructureKnowledge] = Field(default_factory=list)
+    edible: list[str] = Field(default_factory=list)
+    ticks_per_day: PosInt = 24
+
+
+# ---------------------------------------------------------------- subjective state (mas.agents only)
+class Belief(Contract):
+    belief_id: BeliefId
+    proposition: str = Field(min_length=1, max_length=200)
+    confidence: Unit
+    evidence_refs: list[str] = Field(default_factory=list)
+    updated_tick: NonNegInt
+
+
+class Goal(Contract):
+    goal_id: GoalId
+    description: str = Field(min_length=1, max_length=200)
+    priority: Unit
+    created_tick: NonNegInt
+
+
+class Persona(Contract):
+    """Sampled once at spawn from neutral pools (README_AGENT_PERSONALITY §4)."""
+
+    values: list[str] = Field(default_factory=list)
+    ambition: str | None = None
+
+
+class MindState(Contract):
+    """An agent's subjective state between decision cycles.
+
+    Part of the town snapshot. Memories live in their own table (README_AGENT_MEMORY §2).
+    """
+
+    agent_id: AgentId
+    persona: Persona = Field(default_factory=Persona)
+    beliefs: list[Belief] = Field(default_factory=list)
+    goals: list[Goal] = Field(default_factory=list)
+    plan: Plan | None = None
+    assessments: dict[str, RelationshipAssessment] = Field(default_factory=dict)
+    known_agents: dict[str, str] = Field(default_factory=dict)  # agent_id -> name, as seen
+    recent: list[str] = Field(default_factory=list)  # working memory: last intents and outcomes
+    intents: dict[str, str] = Field(default_factory=dict)  # own proposal_id -> intent, for outcome memories
+    cycles: NonNegInt = 0
+    last_reflection_cycle: NonNegInt = 0
+    importance_since_reflection: float = Field(default=0.0, ge=0)
+    id_counter: NonNegInt = 0  # makes runtime-assigned IDs unique per agent

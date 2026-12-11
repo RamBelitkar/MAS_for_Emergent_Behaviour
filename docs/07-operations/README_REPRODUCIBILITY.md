@@ -47,9 +47,9 @@ All randomness derives from the run seed: `seed(run, town_id, agent_id, purpose[
 
 | Source | Handling |
 |---|---|
-| LLM sampling | seed passed when supported; temperature recorded; repeats |
+| LLM sampling | seed passed when supported (derived from run seed, town, agent, purpose and tick); temperature recorded; repeats. With a deterministic model (the mock provider) and `lockstep`, two runs with the same seed give identical logs apart from latency fields (tested) |
 | GPU numeric non-determinism, batching | cannot remove; repeats; same hardware class per experiment |
-| Model call timing → which tick a proposal lands | record start/apply ticks; `lockstep` mode option |
+| Model call timing → which tick a proposal lands | record `decision_started_tick` and `submitted_tick`; `lockstep` mode option. Replay uses the logged observations and proposals, so world replay is exact in both clock modes |
 | Network timing between towns | `round_sync`; record delivery ticks |
 | Model updates | pin digests; runner checks digests before start |
 | Library versions | lock file (`uv.lock` / `requirements.lock`) hash in manifest |

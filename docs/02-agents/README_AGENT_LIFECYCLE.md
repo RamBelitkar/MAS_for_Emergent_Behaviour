@@ -1,6 +1,6 @@
 # Agent Lifecycle: Perception → Beliefs → Goals → Planning → Action → Learning
 
-**Status:** Design
+**Status:** Implemented (M3: single-call and subagent modes)
 
 ## 1. Purpose and scope
 
@@ -130,7 +130,14 @@ lifecycle:
 
 ## 8. Implementation notes
 
-`mas/agents/lifecycle/` — `perceive.py`, `update.py`, `response_schema.py` (dynamic pydantic model), `learn.py`, `reflect.py`. Prompt templates in `mas/agents/prompts/*.j2`, each with a version string recorded in events.
+M3 layout (flatter than first planned):
+- Perceive: `mas/world/perception.py` builds the packet (M2); the town runtime adds a `KnowledgeView` (map, known spots and recipes, structure costs).
+- `mas/agents/prompts.py` — templates as Python strings, not `.j2` files (no template dependency). Versions `decide-1+personality-1`, `reflect-1`, `subagents-1+personality-1` are recorded in `agent.decision_proposed.prompt_template_version`. Structured data sits in `<knowledge>`, `<memories>` and `<observation>` blocks as compact JSON.
+- `mas/agents/mind.py` — `ResponseValidator` (JSON → `response_model_for(permitted)` → evidence, goal-id, plan and person checks) and `apply_response` (beliefs, goals, assessments, plan, with their events).
+- `mas/agents/llm.py` — the cycle and reflection; `mas/agents/subagents.py` — subagent mode.
+- Skills are learned on the world side (`mas/world/actions.py`, `lifecycle.skills.learn_rate`).
+
+Validation is all-or-nothing: an answer with one bad item (e.g. a belief citing an id the agent was not shown, or an extra field) is invalid as a whole and retried with the error, so the invalid-output rate measures exactly how often a model fails the contract. The schema sent to the model has `$ref`s inlined (`mas/models/schema.py`). Reflection runs every `memory.reflection.interval_cycles` cycles or when new importance passes `memory.reflection.threshold`; `lifecycle.reflection_interval` is not used.
 
 ## 9. Acceptance criteria
 

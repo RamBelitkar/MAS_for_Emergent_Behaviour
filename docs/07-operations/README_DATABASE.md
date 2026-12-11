@@ -87,13 +87,15 @@ CREATE INDEX ix_events_actor ON events(actor_id, simulation_tick);
 - Expected volume per town per run: ~50k–100k events — fine for SQLite.
 - `VACUUM INTO` for snapshot files without blocking the writer for long.
 
-## 7a. What M2 implements
+## 7a. What M2 and M3 implement
 
 The town store is deliberately smaller than §3 until queries need more:
 - `events` exactly as in §3 plus an `envelope` column (the full envelope JSON), with the append-only triggers.
 - `run_state` (one row): simulation id, seed, config hash, run state, tick, last `town_sequence` and Lamport time, and the **current state as one JSON snapshot** (world + scheduler) with its hash.
 - `checkpoints`: checkpoint id, tick, `town_sequence`, state hash and the snapshot inline.
-- Python's `sqlite3` (WAL, `synchronous=NORMAL`) instead of SQLAlchemy/Alembic; a `meta.schema_version` row guards against opening a store written by an incompatible version.
+- `memories` (M3): one row per memory record (`memory_id`, `agent_id`, `tick`, `archived`, record JSON) and `memory_vectors` (`vector_id`, `memory_id`, `dim`, float32 blob). Changed rows are upserted in the tick's transaction; archived memories stay for research.
+- The snapshot holds world, scheduler and (M3, LLM runs) the agent runtime state: minds (beliefs, goals, plan, assessments), decisions in flight, profile backoff.
+- Python's `sqlite3` (WAL, `synchronous=NORMAL`) instead of SQLAlchemy/Alembic; a `meta.schema_version` row (now 2) guards against opening a store written by an incompatible version. Version-1 stores are upgraded in place (new tables only) when opened for writing.
 
 The per-entity current-state tables of §3, SQLAlchemy Core and Alembic migrations are added when the local API (M5) and the observer (M7) need indexed queries; they will be projections of the snapshot and the event log, so no data is lost by starting small.
 

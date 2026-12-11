@@ -6,6 +6,8 @@
   tick in progress, never leaves state and log out of step.
 * ``checkpoints`` — retained snapshots every ``checkpoint_every_ticks``, with their state hash,
   used for restore, forks and replay verification.
+* ``memories`` / ``memory_vectors`` — agent memories (README_AGENT_MEMORY §3) and their
+  embeddings (float32 blobs), upserted in the same transaction as the tick that changed them.
 """
 
 from __future__ import annotations
@@ -17,9 +19,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
+from mas.contracts.agent import MemoryRecord
 from mas.contracts.events import EventEnvelope
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+UPGRADABLE = {1}  # older versions upgraded in place when opened for writing
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -63,6 +69,20 @@ CREATE TABLE IF NOT EXISTS checkpoints (
   town_sequence INTEGER NOT NULL,
   state_hash TEXT NOT NULL,
   snapshot TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memories (
+  memory_id TEXT PRIMARY KEY,
+  agent_id  TEXT NOT NULL,
+  tick      INTEGER NOT NULL,
+  archived  INTEGER NOT NULL,
+  record    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_memories_agent ON memories(agent_id, archived);
+CREATE TABLE IF NOT EXISTS memory_vectors (
+  vector_id TEXT PRIMARY KEY,
+  memory_id TEXT NOT NULL,
+  dim       INTEGER NOT NULL,
+  data      BLOB NOT NULL
 );
 """
 
@@ -109,7 +129,14 @@ class TownStore:
                 "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),)
             )
         found = self.db.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
-        if found is not None and int(found[0]) != SCHEMA_VERSION:
+        if found is not None and int(found[0]) in UPGRADABLE and not readonly:
+            self.db.execute("UPDATE meta SET value=? WHERE key='schema_version'", (str(SCHEMA_VERSION),))
+            found = (str(SCHEMA_VERSION),)
+        if (
+            found is not None
+            and int(found[0]) != SCHEMA_VERSION
+            and not (readonly and int(found[0]) in UPGRADABLE)
+        ):
             raise StoreError(f"{self.path}: schema version {found[0]}, this code needs {SCHEMA_VERSION}")
 
     def close(self) -> None:
@@ -121,8 +148,10 @@ class TownStore:
         envelopes: Iterable[EventEnvelope],
         run: RunRow,
         checkpoint: CheckpointRow | None = None,
+        memories: Iterable[MemoryRecord] = (),
+        vectors: Iterable[tuple[str, str, bytes]] = (),
     ) -> None:
-        """Append events and replace the current snapshot in one transaction."""
+        """Append events, replace the current snapshot and upsert changed memories in one transaction."""
         rows = [_event_row(env) for env in envelopes]
         cur = self.db.cursor()
         cur.execute("BEGIN IMMEDIATE")
@@ -157,6 +186,14 @@ class TownStore:
                         json.dumps(checkpoint.snapshot, sort_keys=True, separators=(",", ":")),
                     ),
                 )
+            cur.executemany(
+                "INSERT OR REPLACE INTO memories VALUES (?,?,?,?,?)",
+                [(m.memory_id, m.agent_id, m.tick, int(m.archived), m.model_dump_json()) for m in memories],
+            )
+            cur.executemany(
+                "INSERT OR REPLACE INTO memory_vectors VALUES (?,?,?,?)",
+                [(vid, mid, len(data) // 4, data) for vid, mid, data in vectors],
+            )
             cur.execute("COMMIT")
         except BaseException:
             cur.execute("ROLLBACK")
@@ -195,6 +232,28 @@ class TownStore:
             "SELECT checkpoint_id, tick, town_sequence, state_hash, snapshot FROM checkpoints ORDER BY tick"
         ).fetchall()
         return [CheckpointRow(r[0], r[1], r[2], r[3], json.loads(r[4])) for r in rows]
+
+    def _has_table(self, name: str) -> bool:
+        row = self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+        return row is not None
+
+    def memories(self, agent_id: str | None = None) -> list[MemoryRecord]:
+        if not self._has_table("memories"):
+            return []
+        sql, args = "SELECT record FROM memories", []
+        if agent_id is not None:
+            sql, args = sql + " WHERE agent_id=?", [agent_id]
+        return [
+            MemoryRecord.model_validate_json(r[0]) for r in self.db.execute(sql + " ORDER BY memory_id", args)
+        ]
+
+    def vectors(self) -> dict[str, np.ndarray]:
+        if not self._has_table("memory_vectors"):
+            return {}
+        return {
+            vid: np.frombuffer(data, dtype=np.float32).copy()
+            for vid, data in self.db.execute("SELECT vector_id, data FROM memory_vectors ORDER BY vector_id")
+        }
 
 
 def _event_row(env: EventEnvelope) -> tuple[Any, ...]:

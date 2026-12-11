@@ -1,0 +1,16 @@
+# Ten LLM agents on one small local model: the M3 gate run (README_AGENT_RUNTIME §11).
+population:
+  count: 10
+  role_mix: { resident.generalist: 0.4, specialist.gatherer: 0.2, specialist.builder: 0.1,
+              specialist.trader: 0.1, specialist.researcher: 0.1, specialist.caretaker: 0.1 }
+  traits:
+    openness:          { dist: uniform, low: 0.1, high: 0.9 }
+    conscientiousness: { dist: uniform, low: 0.1, high: 0.9 }
+    extraversion:      { dist: uniform, low: 0.1, high: 0.9 }
+    agreeableness:     { dist: uniform, low: 0.1, high: 0.9 }
+    neuroticism:       { dist: uniform, low: 0.1, high: 0.9 }
+    risk_tolerance:    { dist: uniform, low: 0.1, high: 0.9 }
+  model_assignment: { strategy: single, profile: qwen-3b }
+  agent_kind: llm
+memory:
+  embedding_profile: embed-nomic

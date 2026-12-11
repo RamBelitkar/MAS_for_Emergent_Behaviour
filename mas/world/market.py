@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from mas.contracts.actions import ActionProposal, MarketCancelParams, MarketOrderParams, RejectionReason
 from mas.contracts.events.catalogue import OrderClosed, OrderFilled, OrderPlaced
-from mas.world.engine import Reject, Result, WorldEngine, agent_actor, agent_subject
+from mas.contracts.events.emitted import agent_actor, agent_subject
+from mas.world.engine import Reject, Result, WorldEngine
 from mas.world.state import OrderState, holder
 
 R = RejectionReason

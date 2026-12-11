@@ -14,6 +14,9 @@ import numpy as np
 from pydantic import StringConstraints
 
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+# Simulated wall clock for deterministic IDs: tick t maps to SIM_EPOCH_MS + t * 1000.
+SIM_EPOCH_MS = 1_767_225_600_000
+
 ULID_RE = r"[0-7][0-9A-HJKMNP-TV-Z]{25}"
 _SLUG = r"[a-z0-9]+(?:-[a-z0-9]+)*"
 _TOWN = rf"town-{_SLUG}"

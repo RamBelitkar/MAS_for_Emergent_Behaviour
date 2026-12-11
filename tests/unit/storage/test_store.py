@@ -7,9 +7,9 @@ import sqlite3
 import pytest
 
 from mas.contracts.events.catalogue import TownStarted
+from mas.contracts.events.emitted import Emitted
 from mas.storage.store import RunRow, TownStore
 from mas.town.runtime import EventWriter, snapshot_hash
-from mas.world.engine import Emitted
 
 
 def _commit(store: TownStore, writer: EventWriter, n: int, tick: int) -> None:
