@@ -1,6 +1,6 @@
 # Institutions
 
-**Status:** Design
+**Status:** Implemented (M4: every §4 action, charter validation, dues, lapse of unfounded proposals, pro-rata dissolution, group message channel; cross-town federations: open question)
 
 ## 1. Purpose and scope
 
@@ -50,6 +50,18 @@ The world provides **generic building blocks**; agents choose what to build. No 
 
 Internal decisions use the same proposal/vote machinery as [README_GOVERNANCE](README_GOVERNANCE.md), scoped to the institution.
 
+**Founding.** `institution.propose` creates a *forming* institution with the proposer as first founder. Invitees accept with `institution.join` and become co-founders. The proposer founds it once it has `min_founders` founders; a town-scope institution needs at least `town_scope_quorum` of the living residents as founders, and only one can exist. A forming institution that is not founded within 2 days lapses (`institution.dissolved`, reason "not founded in time").
+
+**Membership.** `open`: anyone joins. `invite`: invited agents join; a member may invite (or only holders of an office with `member.invite`, if the charter has one). `vote`: `institution.join` registers an application that members decide with an `admit_member` proposal.
+
+**Authority for direct actions** (spend, expel, amend, dissolve, invite). Permissions an office can carry: `treasury.transfer`, `member.invite`, `member.expel`, `charter.amend`, `dissolve`. If any office in the charter carries the permission, only its holders have it. Otherwise founders have it under the `founder` decision rule, office holders under `office_holder`; under the voting rules (`majority`, `supermajority`, `consensus`) the change goes through a proposal. Leaving vacates the leaver's offices; when the last member leaves, the institution dissolves.
+
+**Dues** are collected every `dues_period_ticks` from founding; a member who cannot pay is not expelled automatically, an arrears count is kept (`dues_arrears`) and members see it only through their own decisions.
+
+**Dissolution** returns the treasury to current members, per resource, in proportion to the units each contributed (largest-remainder rounding, ties by agent id; equal shares if no one contributed). Its open proposals fail and its rules are repealed. Item conservation holds.
+
+**What agents see.** Agents meet these mechanics under neutral names (`group.*`, `group_id`; see [README_AGENT_LIFECYCLE](../02-agents/README_AGENT_LIFECYCLE.md) §3, step 1a). All active groups are visible (name, kind, purpose, how to join, member count); members also see members, offices, treasury and applicants. Members can message each other on the `group` channel.
+
 ## 5. Types that can arise (examples, not presets)
 
 - **Town government**: an institution whose membership is "all residents" and whose rules apply town-wide — possible only if residents found it with `scope: town` and a majority of residents join or vote for it (threshold `town_scope_quorum`).
@@ -84,13 +96,16 @@ institutions:
 
 ## 10. Implementation notes
 
-`mas/world/institutions.py` (state machine + charter validation), tables `institutions`, `institution_members`, `institution_offices`. Charter schema is a pydantic model; agents fill it via the action parameters.
+`mas/world/institutions.py`: action handlers, charter validation, authority (`may`), dues and lapse (`advance`, run each tick), dissolution (`shares`). State lives in the world document (`WorldState.institutions`, treasury as holder `institution:<id>` in `holdings`), so it is saved, hashed and replayed with everything else; no separate tables. The charter is the `Charter` contract in `mas/contracts/actions.py`. Tests: `tests/unit/world/test_social.py`.
 
 ## 11. Acceptance criteria
 
 - Mock-agent scenario: two agents found an institution, a third joins, a treasury spend follows the decision rule.
 - An office holder without permission cannot spend.
 - Dissolution returns all treasury items (conservation holds).
+- A 1000-tick mock run founds institutions and decides proposals without any agent being told to (`tests/integration/test_town_runtime.py`).
+
+All met (M4).
 
 ## 12. Open questions
 

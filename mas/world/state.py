@@ -147,14 +147,100 @@ class Shock(Contract):
 
 
 class WorldRule(Contract):
-    """A rule in force. M2 evaluates ``forbid`` only; other kinds arrive with governance (M4)."""
+    """A rule (README_WORLD_ENGINE §6). ``scope_id`` None: applies to everyone in the town (world
+    rules, or rules of a town-scope institution are stored with ``reach="town"``)."""
 
     rule_id: str
     action_type: str | None = None
     location: str | None = None
     resource: str | None = None
-    kind: str = "forbid"
+    kind: str = "forbid"  # forbid | fee | tax | require | limit | reward
     text: str = ""
+    source: str = "world"  # "world" | "governance:<gprop id>"
+    scope_id: str | None = None  # enacting institution
+    reach: Literal["town", "members"] = "town"
+    effect_resource: str | None = None  # resource of a fee, tax or reward
+    amount: int | None = None
+    percent: float | None = None
+    to: str | None = None  # institution receiving fees/taxes, paying rewards, or required membership
+    period_ticks: int | None = None
+    active_from_tick: int = 0
+    active_until_tick: int | None = None
+
+    def active(self, tick: int) -> bool:
+        return self.active_from_tick <= tick and (
+            self.active_until_tick is None or tick < self.active_until_tick
+        )
+
+
+class MemberState(Contract):
+    role: Literal["founder", "member"] = "member"
+    joined_tick: int
+    contributed: int = 0  # units contributed in total (dissolution shares)
+    dues_arrears: int = 0  # dues periods not paid
+
+
+class OfficeHolder(Contract):
+    agent_id: str
+    since_tick: int
+    until_tick: int | None = None
+
+
+class InstitutionState(Contract):
+    institution_id: str
+    name: str
+    kind: str
+    purpose: str
+    scope: Literal["members", "town"] = "members"
+    charter: dict[str, Any]  # a mas.contracts.actions.Charter dumped to JSON
+    proposer: str
+    founders: list[str] = Field(default_factory=list)
+    members: dict[str, MemberState] = Field(default_factory=dict)
+    invitees: list[str] = Field(default_factory=list)
+    applicants: list[str] = Field(default_factory=list)
+    offices: dict[str, OfficeHolder] = Field(default_factory=dict)
+    status: Literal["forming", "active", "dissolved"] = "forming"
+    proposed_tick: int
+    founded_tick: int | None = None
+    closed_tick: int | None = None
+    last_dues_tick: int | None = None
+
+
+class GovProposalState(Contract):
+    proposal_id: str
+    institution_id: str
+    author: str
+    kind: str
+    text: str
+    effect: dict[str, Any]
+    method: str
+    quorum: float
+    ballot: Literal["open", "secret"] = "open"
+    eligible: list[str]
+    votes: dict[str, str] = Field(default_factory=dict)
+    opened_tick: int
+    closes_at_tick: int
+    status: Literal["open", "passed", "failed", "no_quorum"] = "open"
+
+
+class RelationRecord(Contract):
+    """Objective interaction record of one agent with another, from the first one's side
+    (README_RELATIONSHIPS §3). Written only by the engine, from events."""
+
+    first_met_tick: int
+    last_interaction_tick: int
+    interactions: int = 0
+    messages_sent: int = 0
+    messages_received: int = 0
+    trades_completed: int = 0
+    trades_rejected: int = 0
+    gifts_given: int = 0
+    gifts_received: int = 0
+    promises_kept_by_other: int = 0
+    promises_broken_by_other: int = 0
+    harm_received: int = 0
+    votes_aligned: int = 0
+    votes_opposed: int = 0
 
 
 class WorldState(Contract):
@@ -177,6 +263,10 @@ class WorldState(Contract):
     board: list[BoardPost] = Field(default_factory=list)
     shocks: list[Shock] = Field(default_factory=list)
     rules: list[WorldRule] = Field(default_factory=list)
+    institutions: dict[str, InstitutionState] = Field(default_factory=dict)
+    gov_proposals: dict[str, GovProposalState] = Field(default_factory=dict)
+    relations: dict[str, dict[str, RelationRecord]] = Field(default_factory=dict)
+    rule_usage: dict[str, dict[str, list[int]]] = Field(default_factory=dict)  # rule -> agent -> ticks
 
     # ------------------------------------------------------------------ helpers
     def qty(self, key: str, resource: str) -> int:

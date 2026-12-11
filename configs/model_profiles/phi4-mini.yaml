@@ -1,0 +1,23 @@
+# Microsoft Phi-4-mini 3.8B: about 2.5 GB download; the smallest useful decision model here.
+# Extra profile: listed by `python -m mas.models list`, not chosen by `pull --recommended`.
+# Install: ollama pull phi4-mini:3.8b   (or: python -m mas.models pull phi4-mini)
+model_profile:
+  id: phi4-mini
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: phi4-mini:3.8b
+  family: phi4-mini
+  params_b: 3.8
+  license: "MIT"
+  vram_gb: 3.5
+  tier: extra
+  thinking: "default"
+  temperature: 0.7
+  top_p: 0.9
+  max_output_tokens: 800
+  context_window: 8192
+  timeout_s: 120
+  retries: 2
+  structured_output: json_schema
+  max_concurrency: 2

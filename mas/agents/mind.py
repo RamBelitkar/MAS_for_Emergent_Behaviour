@@ -24,6 +24,7 @@ from mas.contracts.config import TownConfig
 from mas.contracts.events.catalogue import AssessmentUpdated, BeliefUpdated, GoalEvent, StateUpdated
 from mas.contracts.events.emitted import Emitted, agent_actor, agent_subject
 from mas.contracts.ids import SIM_EPOCH_MS, new_id
+from mas.contracts.vocabulary import agent_action_name, agent_text, from_agent_action
 from mas.models.router import InvalidOutput
 from mas.models.schema import extract_json
 from mas.rng import make_rng
@@ -64,7 +65,8 @@ class ResponseValidator:
         self.evidence = obs.evidence_ids() | {m.memory_id for m in memories}
         self.goal_ids = {g.goal_id for g in mind.goals}
         self.people = (set(mind.known_agents) | people_in_view(obs)) - {agent_id}
-        self.permitted = [a.value for a in obs.permitted_actions]
+        self.permitted = [agent_action_name(a) for a in obs.permitted_actions]
+        self.internal = {a.value for a in obs.permitted_actions}
 
     def parse(self, text: str) -> ModelResponse:
         try:
@@ -75,15 +77,18 @@ class ResponseValidator:
             raise InvalidOutput("the answer must be one JSON object")
         decision = data.get("decision")
         action = decision.get("action") if isinstance(decision, dict) else None
+        written = action.get("action_type") if isinstance(action, dict) else None
+        if isinstance(action, dict):  # agent vocabulary -> internal names (mas.contracts.vocabulary)
+            action = decision["action"] = from_agent_action(action)  # type: ignore[index]
         chosen = action.get("action_type") if isinstance(action, dict) else None
-        if isinstance(chosen, str) and chosen not in self.permitted:
+        if isinstance(chosen, str) and chosen not in self.internal:
             raise InvalidOutput(
-                f"action_type {chosen!r} is not allowed now; choose one of: {', '.join(self.permitted)}"
+                f"action_type {written!r} is not allowed now; choose one of: {', '.join(self.permitted)}"
             )
         try:
             return self.model_cls.model_validate(data)
         except ValidationError as exc:
-            raise InvalidOutput(describe_validation_error(exc)) from None
+            raise InvalidOutput(agent_text(describe_validation_error(exc))) from None
 
     def check(self, resp: ModelResponse) -> ModelResponse:
         problems = []

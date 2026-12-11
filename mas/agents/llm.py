@@ -46,6 +46,7 @@ from mas.contracts.events.emitted import Emitted, agent_actor, agent_subject
 from mas.contracts.events.envelope import Actor
 from mas.contracts.ids import SIM_EPOCH_MS, MemoryId, new_id
 from mas.contracts.models import CallRecord, ChatMessage, GenerateRequest
+from mas.contracts.vocabulary import agent_action_name, agent_schema
 from mas.models.router import InvalidOutput, ModelRouter, Routed
 from mas.models.schema import extract_json, inline_refs
 from mas.rng import make_rng
@@ -166,7 +167,7 @@ class LLMAgent:
         tick: int,
         purpose: str,
     ) -> Routed[object]:
-        req = self.request(system, user, inline_refs(model.model_json_schema()), tick, purpose)
+        req = self.request(system, user, agent_schema(inline_refs(model.model_json_schema())), tick, purpose)
         return await self.ctx.router.generate(
             self.profile_id,
             req,
@@ -239,7 +240,9 @@ class LLMAgent:
 
         if response is not None and response.decision.action is not None:
             req: ActionRequest = response.decision.action
-            intent = response.decision.intent_summary or req.intent_summary or req.action_type.value
+            intent = (
+                response.decision.intent_summary or req.intent_summary or agent_action_name(req.action_type)
+            )
         else:
             why = "No usable decision; waiting." if response is None else response.decision.intent_summary
             req = ActionRequest(action_type=ActionType.WAIT, intent_summary=why)

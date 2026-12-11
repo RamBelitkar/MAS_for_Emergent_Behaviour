@@ -1,6 +1,6 @@
 # Agent Lifecycle: Perception → Beliefs → Goals → Planning → Action → Learning
 
-**Status:** Implemented (M3: single-call and subagent modes)
+**Status:** Implemented (M3: single-call and subagent modes; M4: groups, proposals and relationship record in observations, agent vocabulary)
 
 ## 1. Purpose and scope
 
@@ -59,7 +59,10 @@ Output: **observation packet**:
   "permitted_actions": ["move", "gather", "trade.propose", "market.order", "communication.send", "rest", "wait"]
 }
 ```
-Two more lists appear when relevant: `open_trades` (trade proposals addressed to the agent: `tx_id`, `from`, `offer`, `request`, `expires_at_tick`) and `market_quotes` (best bid, best ask and last price per resource, only while the agent is at a market).
+More lists appear when relevant: `open_trades` (trade proposals addressed to the agent: `tx_id`, `from`, `offer`, `request`, `expires_at_tick`), `market_quotes` (best bid, best ask and last price per resource, only while the agent is at a market), `groups` (`GroupView`: the agent's own groups, groups it is invited to found, other active groups; members also see members, offices, treasury and applicants), `open_proposals` (`ProposalView`: open decisions in the agent's groups, with `can_vote`, `your_vote` and, for open ballots, the tally) and `relationship_record` (one line per acquaintance from the engine's objective record, [README_RELATIONSHIPS](../03-world/README_RELATIONSHIPS.md) §10). Open proposal ids may be cited as evidence. `rules_in_force` lists rules that reach the agent, with a machine summary and the proposal text.
+
+### Step 1a — Agent vocabulary
+The words *institution*, *governance* and *consensus* name outcomes the project observes, so agents never see them (AGENTS.md §4). Agents see the same mechanics under neutral names: `group.propose|found|join|leave|invite|expel|contribute|spend|amend|dissolve`, `proposal.make|vote`, the parameter `group_id`, scope kind `group` and decision rule `no_objection`. The mapping is `mas/contracts/vocabulary.py`; prompts, the JSON schema sent to the model and validation errors use the agent names, and the response is translated back before validation. Events, storage and docs keep the internal names. `tests/unit/agents/test_vocabulary.py` checks a prompt with groups and proposals for outcome words.
 
 Partial information: only what is in the agent's location, inbox, public board and its own body. Size is capped (`observation.max_items` per list, most relevant first).
 
@@ -132,7 +135,7 @@ lifecycle:
 
 M3 layout (flatter than first planned):
 - Perceive: `mas/world/perception.py` builds the packet (M2); the town runtime adds a `KnowledgeView` (map, known spots and recipes, structure costs).
-- `mas/agents/prompts.py` — templates as Python strings, not `.j2` files (no template dependency). Versions `decide-1+personality-1`, `reflect-1`, `subagents-1+personality-1` are recorded in `agent.decision_proposed.prompt_template_version`. Structured data sits in `<knowledge>`, `<memories>` and `<observation>` blocks as compact JSON.
+- `mas/agents/prompts.py` — templates as Python strings, not `.j2` files (no template dependency). Versions `decide-2+personality-1`, `reflect-1`, `subagents-2+personality-1` (`-2`: M4 group and proposal actions, agent vocabulary) are recorded in `agent.decision_proposed.prompt_template_version`. Structured data sits in `<knowledge>`, `<memories>` and `<observation>` blocks as compact JSON.
 - `mas/agents/mind.py` — `ResponseValidator` (JSON → `response_model_for(permitted)` → evidence, goal-id, plan and person checks) and `apply_response` (beliefs, goals, assessments, plan, with their events).
 - `mas/agents/llm.py` — the cycle and reflection; `mas/agents/subagents.py` — subagent mode.
 - Skills are learned on the world side (`mas/world/actions.py`, `lifecycle.skills.learn_rate`).

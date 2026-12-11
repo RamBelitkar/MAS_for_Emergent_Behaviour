@@ -253,7 +253,9 @@ def test_every_rejection_code_is_reachable():
 
     seen.add(_reason(raw(proposal_id="prop-x", agent_id=A1, action_type="fly", parameters={})))
     seen.add(_reason(raw(proposal_id="prop-x", agent_id=A1, action_type="move", parameters={})))
-    seen.add(_reason(act(e, A1, "institution.join", institution_id="inst-town-a-01JF3ZQ8K7N2FW9P3GXAQ4HYBR")))
+    act(e, A3, "institution.propose", name="Crew", kind="club", purpose="meet")
+    forming = next(iter(e.state.institutions))
+    seen.add(_reason(act(e, A1, "institution.join", institution_id=forming)))  # not invited: not_permitted
     seen.add(_reason(act(e, A1, "give", to=A2, items={"food": 50})))  # insufficient_resources
     e.state.agents[A2].location = "loc-market"
     seen.add(_reason(act(e, A1, "give", to=A2, items={"food": 1})))  # unreachable

@@ -18,6 +18,8 @@ from mas.contracts.ids import (
     BeliefId,
     EventId,
     GoalId,
+    GovProposalId,
+    InstitutionId,
     LocationId,
     MemoryId,
     MessageId,
@@ -110,6 +112,49 @@ class RuleView(Contract):
     text: str
 
 
+class GroupView(Contract):
+    """An organisation in the agent's town as the agent can see it (README_INSTITUTIONS §3).
+
+    Everyone sees name, purpose, how to join and the member count; members also see members,
+    offices, treasury and applicants. ``you`` is the agent's own standing in the group.
+    """
+
+    group_id: InstitutionId
+    name: str
+    kind: str
+    purpose: str
+    scope: Literal["members", "town"] = "members"
+    status: Literal["forming", "active"]
+    membership: Literal["open", "invite", "vote"]
+    decision_rule: str
+    founders: list[AgentId] = Field(default_factory=list)
+    founders_needed: NonNegInt = 0
+    member_count: NonNegInt = 0
+    you: Literal["founder", "member", "invited", "applicant"] | None = None
+    members: list[AgentId] = Field(default_factory=list)
+    applicants: list[AgentId] = Field(default_factory=list)
+    offices: dict[str, AgentId | None] = Field(default_factory=dict)
+    your_offices: list[str] = Field(default_factory=list)
+    treasury: Items = Field(default_factory=dict)
+    dues: Items | None = None
+
+
+class ProposalView(Contract):
+    """An open collective decision the agent may vote on, or authored (README_GOVERNANCE §3)."""
+
+    proposal_id: GovProposalId
+    group_id: InstitutionId
+    author: AgentId
+    kind: str
+    text: str
+    effect: dict[str, Any] = Field(default_factory=dict)
+    method: str
+    closes_at_tick: NonNegInt
+    can_vote: bool = True
+    your_vote: Literal["yes", "no", "abstain"] | None = None
+    tally: dict[str, NonNegInt] | None = None  # None for secret ballots
+
+
 class TradeOfferView(Contract):
     """A bilateral trade proposal addressed to this agent and still open."""
 
@@ -145,6 +190,9 @@ class ObservationPacket(Contract):
     rules_in_force: list[RuleView] = Field(default_factory=list)
     open_trades: list[TradeOfferView] = Field(default_factory=list)
     market_quotes: list[MarketQuote] = Field(default_factory=list)
+    groups: list[GroupView] = Field(default_factory=list)
+    open_proposals: list[ProposalView] = Field(default_factory=list)
+    relationship_record: list[str] = Field(default_factory=list)
     permitted_actions: list[ActionType] = Field(min_length=1)
 
     def evidence_ids(self) -> set[str]:
@@ -153,6 +201,7 @@ class ObservationPacket(Contract):
         ids |= {o.proposal_id for o in self.outcomes}
         ids |= {r.rule_id for r in self.rules_in_force}
         ids |= {t.tx_id for t in self.open_trades}
+        ids |= {g.proposal_id for g in self.open_proposals}
         return ids
 
 

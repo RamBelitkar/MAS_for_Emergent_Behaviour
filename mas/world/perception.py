@@ -7,11 +7,13 @@ outcomes of its own proposals. Lists are capped at ``lifecycle.observation.max_i
 from __future__ import annotations
 
 from mas.contracts.agent import (
+    GroupView,
     InboxItem,
     MarketQuote,
     NearbyAgent,
     ObservationPacket,
     OutcomeView,
+    ProposalView,
     RuleView,
     SelfView,
     TradeOfferView,
@@ -19,9 +21,12 @@ from mas.contracts.agent import (
 )
 from mas.contracts.events.catalogue import MessageRead
 from mas.contracts.events.emitted import agent_actor, agent_subject
+from mas.contracts.vocabulary import agent_text
+from mas.world import institutions as im
+from mas.world import rules as rules_mod
 from mas.world.engine import WorldEngine
 from mas.world.market import best_quotes
-from mas.world.state import holder
+from mas.world.state import InstitutionState, RelationRecord, holder
 
 ACTIVITY_LABEL = {
     "travel": "travelling",
@@ -130,7 +135,14 @@ def observe(e: WorldEngine, agent_id: str) -> ObservationPacket:
         inbox=inbox,
         outcomes=outcomes,
         recent_public_events=public,
-        rules_in_force=[RuleView(rule_id=r.rule_id, text=r.text or r.kind) for r in st.rules][:cap],
+        rules_in_force=[
+            RuleView(rule_id=r.rule_id, text=agent_text(rules_mod.describe(st, r)))
+            for r in st.rules
+            if (r.active(st.tick) or r.active_from_tick > st.tick) and rules_mod.in_reach(st, r, agent_id)
+        ][:cap],
+        groups=_groups(e, agent_id)[:cap],
+        open_proposals=_proposals(e, agent_id)[:cap],
+        relationship_record=_record(e, agent_id)[:cap],
         open_trades=trades,
         market_quotes=quotes[:cap],
         permitted_actions=e.permitted_actions(agent_id),
@@ -152,3 +164,119 @@ def consume(e: WorldEngine, agent_id: str, packet: ObservationPacket) -> None:
             )
     a.inbox = [m for m in a.inbox if m.message_id not in shown]
     a.outcomes = []
+
+
+# ---------------------------------------------------------------- groups, proposals, history
+def _group_view(e: WorldEngine, inst: InstitutionState, agent_id: str) -> GroupView:
+    charter = im.charter_of(inst)
+    member = agent_id in inst.members
+    you = None
+    if member:
+        you = "founder" if agent_id in inst.founders else "member"
+    elif agent_id in inst.invitees:
+        you = "invited"
+    elif agent_id in inst.applicants:
+        you = "applicant"
+    view = GroupView(
+        group_id=inst.institution_id,
+        name=inst.name,
+        kind=inst.kind,
+        purpose=inst.purpose,
+        scope=inst.scope,
+        status="forming" if inst.status == "forming" else "active",
+        membership=charter.membership,
+        decision_rule=charter.decision_rule,
+        founders=im.current_founders(inst),
+        founders_needed=im.founders_needed(e, inst) if inst.status == "forming" else 0,
+        member_count=len(inst.members),
+        you=you,  # type: ignore[arg-type]
+        dues=dict(charter.dues) if charter.dues else None,
+    )
+    if member:
+        view.members = sorted(inst.members)
+        view.applicants = list(inst.applicants)
+        view.offices = {
+            o.office_id: (inst.offices[o.office_id].agent_id if o.office_id in inst.offices else None)
+            for o in charter.offices
+        }
+        view.your_offices = sorted(oid for oid, h in inst.offices.items() if h.agent_id == agent_id)
+        view.treasury = e.state.items(im.treasury_key(inst.institution_id))
+    return view
+
+
+def _groups(e: WorldEngine, agent_id: str) -> list[GroupView]:
+    """Own groups first, then forming groups the agent is invited to, then other active groups."""
+    st = e.state
+
+    def rank(i: InstitutionState) -> int:
+        if agent_id in i.members:
+            return 0
+        return 1 if agent_id in i.invitees else 2
+
+    visible = [
+        i
+        for i in st.institutions.values()
+        if i.status == "active"
+        or (i.status == "forming" and (agent_id in i.members or agent_id in i.invitees))
+    ]
+    return [_group_view(e, i, agent_id) for i in sorted(visible, key=lambda i: (rank(i), i.institution_id))]
+
+
+def _proposals(e: WorldEngine, agent_id: str) -> list[ProposalView]:
+    out = []
+    for pid, gp in sorted(e.state.gov_proposals.items()):
+        if gp.status != "open":
+            continue
+        inst = e.state.institutions.get(gp.institution_id)
+        if inst is None or (
+            agent_id not in gp.eligible and agent_id != gp.author and agent_id not in inst.members
+        ):
+            continue
+        tally = None
+        if gp.ballot == "open":
+            tally = {c: sum(1 for v in gp.votes.values() if v == c) for c in ("yes", "no", "abstain")}
+        out.append(
+            ProposalView(
+                proposal_id=pid,
+                group_id=gp.institution_id,
+                author=gp.author,
+                kind=gp.kind,
+                text=gp.text,
+                effect=gp.effect,
+                method=gp.method,
+                closes_at_tick=gp.closes_at_tick,
+                can_vote=agent_id in gp.eligible
+                and (agent_id not in gp.votes or e.cfg.governance.allow_revote),
+                your_vote=gp.votes.get(agent_id),  # type: ignore[arg-type]
+                tally=tally,
+            )
+        )
+    return out
+
+
+def _record_line(e: WorldEngine, other: str, r: RelationRecord, full: bool) -> str:
+    name = e.state.agents[other].identity.display_name if other in e.state.agents else other
+    if full:
+        counts = {k: v for k, v in r.model_dump().items() if v}
+        return f"{name} ({other}): {counts}"[:300]
+    parts = [f"met at tick {r.first_met_tick}", f"{r.interactions} interactions"]
+    if r.trades_completed or r.trades_rejected:
+        parts.append(f"{r.trades_completed} exchanges, declined {r.trades_rejected} of your offers")
+    if r.gifts_given or r.gifts_received:
+        parts.append(f"you gave {r.gifts_given} gifts, received {r.gifts_received}")
+    if r.promises_kept_by_other or r.promises_broken_by_other:
+        parts.append(f"promises to you kept {r.promises_kept_by_other}, broken {r.promises_broken_by_other}")
+    if r.harm_received:
+        parts.append(f"took from you {r.harm_received} times")
+    if r.votes_aligned or r.votes_opposed:
+        parts.append(f"voted like you {r.votes_aligned} times, against {r.votes_opposed}")
+    return f"{name} ({other}): " + "; ".join(parts)
+
+
+def _record(e: WorldEngine, agent_id: str) -> list[str]:
+    mode = e.cfg.relationships.show_objective_record
+    if mode == "none":
+        return []
+    row = e.state.relations.get(agent_id, {})
+    order = sorted(row.items(), key=lambda kv: (-kv[1].last_interaction_tick, kv[0]))
+    return [_record_line(e, other, r, mode == "full") for other, r in order if r.interactions > 0]

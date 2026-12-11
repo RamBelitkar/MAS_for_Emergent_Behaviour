@@ -39,6 +39,46 @@ Why open models only:
 
 Licences: Qwen3, Mistral and Nomic Embed are Apache-2.0; DeepSeek-R1 and Phi-4 are MIT. Gemma 3 has open weights under the Gemma Terms of Use, which add use restrictions. Research use is allowed, but cite the terms in publications. Check each licence again before publishing a dataset.
 
+### Extra profiles (newer models, `tier: extra`)
+
+Ready to use, but not picked by `pull --recommended`, so the core catalogue stays stable across experiments. Use one with `--set population.model_assignment.profile=<id>` after `python -m mas.models pull <id>` and `check <id>`.
+
+| Profile | Ollama tag | Size | Licence | VRAM (approx.) | Notes |
+|---|---|---|---|---|---|
+| `qwen3.5-4b` | `qwen3.5:4b` | 4B | Apache-2.0 | 4.5 GB | newer Qwen; fits 6 GB |
+| `qwen3.5-9b` | `qwen3.5:9b` | 9B | Apache-2.0 | 8 GB | |
+| `gemma4-12b` | `gemma4:12b` | 12B | not verified | 9 GB | read the licence on the model page before publishing |
+| `gpt-oss-20b` | `gpt-oss:20b` | 20B (MoE) | Apache-2.0 | 15 GB | OpenAI open weights; always reasons (levels, not on/off) |
+| `olmo3-7b` | `olmo-3:7b` | 7B | Apache-2.0 (check) | 6 GB | fully open: weights, data and training code |
+| `mistral-nemo-12b` | `mistral-nemo:12b` | 12B | Apache-2.0 | 8.5 GB | 128k context |
+| `phi4-mini` | `phi4-mini:3.8b` | 3.8B | MIT | 3.5 GB | smallest useful decision model |
+
+### More open models that can be added
+
+Any model in the Ollama library (or on Hugging Face, served by vLLM) that follows instructions and can produce JSON can be added as a profile (§10). The list below is from the Ollama library and a third-party summary of it, checked December 2026. Sizes are download sizes; licences marked "?" were not stated there. Check the model page before using a model in an experiment.
+
+| Family | Ollama tags | Licence | Fits | Notes |
+|---|---|---|---|---|
+| Qwen 3.5 / 3.6 / 3.8 | `qwen3.5:0.8b … 122b`, `qwen3.6:27b`, `qwen3.6:35b`, `qwen3.8:27b` | Apache-2.0 | 27B ≈ 17 GB, 35B MoE ≈ 22 GB | thinking on/off |
+| Qwen3 (other sizes) | `qwen3:0.6b`, `1.7b`, `30b` (MoE), `32b`, `235b` | Apache-2.0 | 30B MoE ≈ 18 GB | |
+| Gemma 4 | `gemma4:e2b`, `e4b`, `12b`, `26b` (MoE, ≈ 18 GB), `31b` | not verified | e4b ≈ 4 GB | thinking |
+| Gemma 3 (other sizes) | `gemma3:1b`, `27b` (≈ 17 GB); `gemma3n:e2b`, `e4b` | Gemma Terms of Use | | |
+| gpt-oss | `gpt-oss:120b` (≈ 65 GB) | Apache-2.0 | multi-GPU / 80 GB | |
+| DeepSeek-R1 | `deepseek-r1:1.5b`, `7b`, `32b` (≈ 19 GB), `70b` | MIT (8B: Qwen3 base) | | thinking |
+| Mistral | `mistral-small3.2:24b` (≈ 14 GB), `magistral:24b` (thinking), `ministral-3:3b/8b/14b` | Apache-2.0 for Small/Magistral; Ministral ? | 24B: 16 GB GPU | |
+| Phi-4 | `phi4-reasoning:14b`, `phi4-mini-reasoning:3.8b` | MIT | | reasoning variants |
+| OLMo | `olmo-3:32b`, `olmo-3.1:32b`, `olmo2:7b`, `olmo2:13b` | Apache-2.0 | | fully open research models |
+| Granite (IBM) | `granite4.2:3b/8b/30b`, `granite3.3:2b/8b` | Apache-2.0 | 8B ≈ 5.3 GB | |
+| Llama | `llama3.1:8b`, `llama3.2:3b`, `llama3.3:70b`, `llama4` | Llama Community Licence (use restrictions) | | open weights but not an OSI licence |
+| NVIDIA Nemotron | `nemotron-3-nano:4b/30b`, `nemotron-3.5-lightning:30b` | NVIDIA Open Model Licence | 30B MoE ≈ 25 GB | thinking |
+| GLM | `glm-4.7-flash` (≈ 19 GB) | MIT | 24 GB GPU | thinking |
+| LFM | `lfm2.5:8b` (≈ 5.2 GB), `24b` | LFM Open Licence | | |
+| SmolLM2 | `smollm2:1.7b` | Apache-2.0 | tiny | too weak for decisions; tests only |
+
+**Embedding models** (memory): `nomic-embed-text` (core, 768 dimensions), `mxbai-embed-large` (1024), `bge-m3` (1024, multilingual, 8k context), `qwen3-embedding:0.6b/4b/8b`, `snowflake-arctic-embed`, `all-minilm`, `granite-embedding`, `embeddinggemma`. Changing the embedding model changes memory retrieval, so keep it fixed within an experiment.
+
+**Not usable here:** models tagged `cloud` in the Ollama library (Kimi, MiniMax, GLM-5.x, DeepSeek-V4, Mistral Large 4) run on someone else's servers, which the project does not allow. Models under non-commercial or research-only licences (e.g. CC-BY-NC) need a separate decision before use.
+
 ### Which models fit which GPU
 
 | GPU memory | Models that fit (one at a time) | Suggested use |
@@ -107,7 +147,7 @@ In YAML, write `"on"` and `"off"` in quotes; bare `on`/`off` are read as boolean
 
 ## 6. Data contracts
 
-Profile fields (`ModelProfile` in `mas/contracts/config/sections.py`): `id`, `role` (`decision`, `embedding` or `utility`), `provider` (`ollama`, `openai_compat` or `mock`), `endpoint`, `model`, `digest`, `temperature`, `top_p`, `max_output_tokens`, `context_window`, `timeout_s`, `retries`, `structured_output` (`json_schema` or `none`), `thinking`, `max_concurrency`, `endpoint_max_concurrency`, `fallback_profile` and `api_key_env` (only for a secured lab server). Catalogue fields that are not sent to the server: `family`, `params_b`, `license`, `vram_gb`.
+Profile fields (`ModelProfile` in `mas/contracts/config/sections.py`): `id`, `role` (`decision`, `embedding` or `utility`), `provider` (`ollama`, `openai_compat` or `mock`), `endpoint`, `model`, `digest`, `temperature`, `top_p`, `max_output_tokens`, `context_window`, `timeout_s`, `retries`, `structured_output` (`json_schema` or `none`), `thinking`, `max_concurrency`, `endpoint_max_concurrency`, `fallback_profile` and `api_key_env` (only for a secured lab server). Catalogue fields that are not sent to the server: `family`, `params_b`, `license`, `vram_gb`, `tier` (`core`: candidates for `pull --recommended`; `extra`: listed only).
 
 ## 7. Config keys
 

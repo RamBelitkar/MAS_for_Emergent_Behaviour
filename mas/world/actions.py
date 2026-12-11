@@ -49,7 +49,7 @@ from mas.contracts.events.catalogue import (
 )
 from mas.contracts.events.emitted import agent_actor, agent_subject
 from mas.contracts.events.envelope import Subject
-from mas.world import clock
+from mas.world import clock, governance, institutions
 from mas.world.engine import Reject, Result, WorldEngine
 from mas.world.market import market_cancel, market_order
 from mas.world.state import (
@@ -487,8 +487,6 @@ def do_communicate(e: WorldEngine, p: ActionProposal, params: CommunicationParam
         raise Reject(R.CROSS_TOWN_UNREACHABLE, "no connection to other towns")
     if params.channel not in cc.channels:
         raise Reject(R.NOT_PERMITTED, f"channel {params.channel} is not enabled")
-    if params.channel == "group":
-        raise Reject(R.NOT_PERMITTED, "group channels need institutions (M4)")
     if len(params.text) > cc.max_chars:
         raise Reject(R.INVALID_PARAMETERS, f"message longer than {cc.max_chars} characters")
     if params.channel == "direct" and len(params.recipients) > cc.max_recipients:
@@ -506,6 +504,14 @@ def do_communicate(e: WorldEngine, p: ActionProposal, params: CommunicationParam
             if r not in e.state.agents or r == p.agent_id:
                 raise Reject(R.TARGET_UNAVAILABLE, f"cannot reach {r}")
         recipients = sorted(set(params.recipients))
+    elif params.channel == "group":
+        members: set[str] = set()
+        for gid in params.recipients:
+            inst = e.state.institutions.get(gid)
+            if inst is None or inst.status == "dissolved" or p.agent_id not in inst.members:
+                raise Reject(R.NOT_PERMITTED, f"you are not a member of {gid}")
+            members |= set(inst.members)
+        recipients = sorted(members - {p.agent_id})
     elif params.channel == "local":
         recipients = sorted(a for a in e.state.agents if a != p.agent_id and e.co_located(a, p.agent_id))
     else:
@@ -540,7 +546,9 @@ def do_communicate(e: WorldEngine, p: ActionProposal, params: CommunicationParam
             reply_to=params.reply_to,
         ),
         actor=agent_actor(p.agent_id),
-        visibility={"direct": "private", "town_board": "public"}.get(params.channel, "town"),  # type: ignore[arg-type]
+        visibility={"direct": "private", "group": "private", "town_board": "public"}.get(
+            params.channel, "town"
+        ),  # type: ignore[arg-type]
     )
     return Result()
 
@@ -705,10 +713,6 @@ def do_migrate(e: WorldEngine, p: ActionProposal, params: Contract) -> Result:
     raise Reject(R.CROSS_TOWN_UNREACHABLE, "no connection to other towns")
 
 
-def do_later(e: WorldEngine, p: ActionProposal, params: Contract) -> Result:  # pragma: no cover - guarded
-    raise Reject(R.NOT_PERMITTED, "not available yet")
-
-
 HANDLERS: dict[ActionType, Handler] = {
     ActionType.MOVE: do_move,
     ActionType.GATHER: do_gather,
@@ -732,5 +736,16 @@ HANDLERS: dict[ActionType, Handler] = {
     ActionType.STEAL: do_steal,
     ActionType.MIGRATE_REQUEST: do_migrate,
     ActionType.WAIT: do_wait,
-    **{a: do_later for a in ActionType if a.value.startswith(("institution.", "governance."))},
+    ActionType.INSTITUTION_PROPOSE: institutions.do_propose,
+    ActionType.INSTITUTION_FOUND: institutions.do_found,
+    ActionType.INSTITUTION_JOIN: institutions.do_join,
+    ActionType.INSTITUTION_LEAVE: institutions.do_leave,
+    ActionType.INSTITUTION_INVITE: institutions.do_invite,
+    ActionType.INSTITUTION_EXPEL: institutions.do_expel,
+    ActionType.INSTITUTION_CONTRIBUTE: institutions.do_contribute,
+    ActionType.INSTITUTION_SPEND: institutions.do_spend,
+    ActionType.INSTITUTION_AMEND: institutions.do_amend,
+    ActionType.INSTITUTION_DISSOLVE: institutions.do_dissolve,
+    ActionType.GOVERNANCE_PROPOSE: governance.do_propose,
+    ActionType.GOVERNANCE_VOTE: governance.do_vote,
 }

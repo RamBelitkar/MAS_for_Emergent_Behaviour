@@ -25,7 +25,7 @@ from mas.contracts.events.catalogue import (
 )
 from mas.contracts.events.emitted import agent_actor, agent_subject
 from mas.contracts.events.envelope import Subject
-from mas.world import clock
+from mas.world import clock, governance, institutions
 from mas.world.engine import WorldEngine
 from mas.world.market import expire_orders
 from mas.world.state import AgentState, Shock, StructureState, holder
@@ -67,6 +67,8 @@ def advance(e: WorldEngine, tick: int) -> None:
     expire_orders(e)
     _messages(e, tick)
     _commitments(e, tick)
+    institutions.advance(e, tick)
+    governance.advance(e, tick)
     e.ledger.take_changes()
 
 

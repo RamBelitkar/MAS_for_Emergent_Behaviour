@@ -82,6 +82,8 @@ Malformed output is **never** executed. The rate of invalid outputs per model is
 - calibration scenarios with planted patterns (see [README_EMERGENCE_ENGINE](../05-research/README_EMERGENCE_ENGINE.md)),
 - a non-LLM baseline condition.
 
+Since M4 (`mock-2`) mock agents also answer invitations, vote on open proposals, and occasionally start or join groups, contribute, propose spends, offices and fees, from their own traits and observation only (`mas/agents/mock.py`). Nothing in their rules targets a group outcome; how many groups form is observed.
+
 Scripted *planted* behaviours (e.g. a cartel) are separate classes in `mas/agents/mock/scenarios/` and may only be used in calibration configs (`agent_kind: mock_scenario`). Validation refuses them in experiment conditions labelled `llm`.
 
 ## 8. Config keys

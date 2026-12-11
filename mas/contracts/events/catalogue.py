@@ -486,6 +486,7 @@ class ProposalDecided(Payload):
     proposal_id: GovProposalId
     result: Literal["passed", "failed", "no_quorum"]
     tally: dict[str, NonNegInt]
+    note: str | None = Field(default=None, max_length=200)  # e.g. why a passed effect could not apply
 
 
 class OfficeEvent(Payload):
