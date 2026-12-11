@@ -1,6 +1,6 @@
 # Town Dashboard
 
-**Status:** Implemented (M5)
+**Status:** Implemented (M5; pixel town view added in M7, §8)
 
 ## 1. Purpose and scope
 
@@ -58,12 +58,35 @@ It must not show observer metrics or detector output on town PCs during research
 
 M5: `App.tsx` loads `/status`, `/agents`, `/world` (retrying while the service starts), back-fills `communication.message_sent` and `trade.committed` events for the relationship graph plus the latest 1500 events for the timeline, then follows `WS /stream` (events + per-tick agent deltas; reconnect with backoff). `/status` is polled every second and `/world` + `/metrics/local` every 2 s. Holdings and price charts start when the window opens (the store keeps 600 points). The Economy tab shows totals, node levels, prices, orders and trades; no inequality or concentration measures (§6). Stop asks for confirmation; Start/Pause/Resume act at once. Checkpoint-now, log export and the debug-mode controls of §4 are not implemented yet.
 
-## 8. Acceptance criteria
+## 8. Pixel town view
+
+The default view of the town app since M7 (the header's **Town / Dashboard** switch; the choice is remembered). It shows the same live data as the dashboard as a pixel-art town, after the user's "Riverview" mock-up:
+
+```text
+┌ ASHFORD  ♥ Population 10/12  ● Coins 190  ✿ Food 35  ⚑ Institutions 1  ▤ Rules 1      Day 13 · Night · Summer · Clear  Tick 315 ┐
+├ TOWN OVERVIEW ───────┬──────────────────────── pixel map ────────────────────────┬ AGENT CARD ─────────────┤
+│ agents active/down   │  buildings by location kind and resource; roads; river;   │ portrait, role, status, │
+│ trades, messages,    │  agents walk the roads between locations, idle around     │ place, activity, coins, │
+│ goods made, thefts   │  where they are, show bubbles (coin, talk, hammer, Zz, !) │ health/energy/needs,    │
+│ (last 100 ticks)     │  name plates: "Market · 2 here · 2 on the road"           │ goal, inventory,        │
+│ resource node levels │  day/night light, seasons, rain/snow   [+][−][⤢]  ┌minimap┐│ relationships, skills   │
+├ AGENT ACTIVITY ──────┤                                                   └───────┘│ (or the resident list)  │
+│ "Resident 002 traded 2 food to Resident 011 for 1 wood" …                         │                         │
+└──────────────────────┴────────────────────────────────────────────────────────────┴─────────────────────────┘
+```
+
+- **Drawn from data only.** Buildings follow the location kind (`public` → hall, square and fountain; `market` → stalls; `residential` → houses and a well; `workshop_area` → workshops and an anvil; `gate` → wall and towers) and the resources at `resource_area` locations (food → fields, barn and windmill; wood → forest and log pile; stone → rocks and a mine; herbs → gardens). Agent-built structures appear as small huts. Names come from location ids, never from invented labels.
+- **Movement is display only.** When an agent's reported location changes, the sprite walks the road path. Between reports agents idle inside their location. Nothing the renderer animates is read back as state.
+- **Descriptive only.** The overview shows counts and stocks. The feed describes what agents did, and agent text is shown as plain text. No observer metric, detector output or prediction appears on a town PC (§6).
+- Pan by dragging, zoom with the wheel or buttons, click an agent to open its card, click a feed line to select its actor, "Find on map" to centre it, "Full details" to open the dashboard panel.
+- Code: `apps/desktop/renderer/src/pixel/` (renderer, terrain, sprites, palette, feed; framework-free, shared with the observer) and `features/pixel/` (React HUD). Screenshot: [7-town-pixel](screenshots/7-town-pixel.png).
+
+## 9. Acceptance criteria
 
 - Smooth at 20 agents and 2 ticks/s (≥ 30 fps map, timeline does not lag).
 - Selecting an agent shows state consistent with the latest events.
 - Reconnect after service restart without reloading the app.
 
-## 9. Open questions
+## 10. Open questions
 
 - Should visitors' demo mode hide message contents? Option in settings.

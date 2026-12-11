@@ -37,6 +37,11 @@ type Store = {
   setError(e: string | null): void;
 };
 
+// transfer ends are agent ids, or holder keys like "agent:<id>"
+const agentOf = (h: string) => {
+  const id = h.startsWith("agent:") ? h.slice(6) : h;
+  return id.startsWith("agent-") ? id : null;
+};
 const edgeKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 function bumpEdges(edges: Record<string, Edge>, env: EventEnvelope): Record<string, Edge> | null {
@@ -47,8 +52,7 @@ function bumpEdges(edges: Record<string, Edge>, env: EventEnvelope): Record<stri
       if (r.startsWith("agent-") && r !== env.actor.id) pairs.push([env.actor.id, r, "messages"]);
   } else if (env.event_type === "trade.committed") {
     for (const t of (p.transfers as { from_id: string; to_id: string }[] | undefined) ?? []) {
-      const a = t.from_id.startsWith("agent:") ? t.from_id.slice(6) : null;
-      const b = t.to_id.startsWith("agent:") ? t.to_id.slice(6) : null;
+      const a = agentOf(t.from_id), b = agentOf(t.to_id);
       if (a && b && a !== b) pairs.push([a, b, "trades"]);
     }
   }

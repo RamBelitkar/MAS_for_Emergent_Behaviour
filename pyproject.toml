@@ -36,7 +36,7 @@ include = ["mas*"]
 [tool.ruff]
 line-length = 110
 target-version = "py311"
-extend-exclude = ["prototype"]
+extend-exclude = ["prototype/legacy"]
 
 [tool.ruff.lint]
 # NPY002 forbids legacy np.random.* functions; S311 forbids the stdlib `random` module.
@@ -66,7 +66,7 @@ warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "prototype/tests"]
 addopts = "-q -m 'not distributed and not scenarios and not llm'"
 markers = [
     "distributed: multi-town and fault-injection tests (slow)",

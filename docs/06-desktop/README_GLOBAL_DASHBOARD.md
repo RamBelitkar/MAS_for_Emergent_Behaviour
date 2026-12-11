@@ -1,6 +1,6 @@
 # Global Dashboard
 
-**Status:** Design
+**Status:** In progress (M7: society overview, pattern detail, predictions, pixel town views and system screens in `prototype/frontend/`, served by the observer. Metrics explorer, agent explorer, experiment runner and offline datasets come in M8.)
 
 ## 1. Purpose and scope
 
@@ -56,11 +56,23 @@ Observer API: REST for history (paginated, windowed), WebSocket for live metrics
 
 ## 5. Implementation notes
 
-`apps/desktop/renderer/src/features/observer/` — `SocietyOverview`, `MetricsExplorer`, `PatternDetail`, `AgentExplorer`, `Networks`, `Predictions`, `ExperimentRunner`, `SystemHealth`.
+Planned: `apps/desktop/renderer/src/features/observer/` — `SocietyOverview`, `MetricsExplorer`, `PatternDetail`, `AgentExplorer`, `Networks`, `Predictions`, `ExperimentRunner`, `SystemHealth`.
+
+As built (M7): a separate React/Vite app, **`prototype/frontend/`**. The observer API serves it at http://127.0.0.1:8302/, and `prototype/electron/` wraps it in a window that starts the observer if none is running. It uses the same pixel-HUD theme as the town app's pixel view, and the same framework-free pixel renderer (`apps/desktop/renderer/src/pixel/`, imported through the `@pixel` alias). Screens:
+
+| Tab | Content | Doc section |
+|---|---|---|
+| Society | town strip (tick, agents active, institutions, rules, link), 8 metric small multiples (one line per town + society, fixed colour per town, legend, hover crosshair), interaction graph for the last 200 ticks coloured by town, latest pattern candidates | §2.1, §2.5 |
+| Patterns | filterable feed; detail with explanation, strength and confidence, scope, window, metrics, checks, agents, evidence event ids, and the recorded recommendation | §2.3 |
+| Predictions | precision, recall, mean lead time, open warnings; current risk per agent; scored warnings (caught, missed, false alarm); attributions for every agent that went down | §2.6 |
+| Towns | each town drawn in pixel art from the observer's own copy (state samples), with an agent card, the town's patterns and an activity feed | — |
+| System | per-town link, events, last sequence, lag behind the leading town, gaps, batches, last received; monitor cost; "acks only" traffic | §2.8 |
+
+The header always shows "Passive observation · mitigation OFF" (§3). Screenshots: [8-observer-society](screenshots/8-observer-society.png), [9-observer-patterns](screenshots/9-observer-patterns.png), [10-observer-predictions](screenshots/10-observer-predictions.png), [11-observer-towns](screenshots/11-observer-towns.png), [12-observer-system](screenshots/12-observer-system.png).
 
 ## 6. Acceptance criteria
 
-- Shows 3 towns live with < 5 s lag behind ingestion.
+- Shows 3 towns live with < 5 s lag behind ingestion. (M7: polls every 2 s; verified with 3 live towns.)
 - Pattern detail evidence links open the exact events.
 - Works offline on an exported dataset (open a run from `datasets/`).
 

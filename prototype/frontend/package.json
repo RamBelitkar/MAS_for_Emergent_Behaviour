@@ -1,20 +1,25 @@
 {
-  "name": "mas-monitor-ui",
+  "name": "mas-observer-dashboard",
+  "version": "0.7.0",
   "private": true,
-  "version": "0.1.0",
+  "description": "MAS observer station dashboard (global view). Reads the local observer API only; holds no simulation state.",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:tokens": "node scripts/check-tokens.mjs",
     "build": "vite build",
-    "preview": "vite preview"
+    "check": "npm run typecheck && npm run check:tokens && npm run build"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "recharts": "^2.13.0"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "vite": "^5.4.11"
+    "react-dom": "^18.3.1"
   }
 }

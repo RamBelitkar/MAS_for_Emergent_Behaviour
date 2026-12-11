@@ -1,10 +1,10 @@
 # Prediction Engine
 
-**Status:** Design
+**Status:** In progress (M7 prototype: target `agent_incapacitated` live in the observer, see §9. Other targets, model comparison and run-grouped evaluation come in M8.)
 
 ## 1. Purpose and scope
 
-Predicts, from the history so far, whether a harmful or important change is coming — before it happens — and with how much **lead time**. This addresses RQ5/H6 ([README_RESEARCH_OBJECTIVES](../01-project/README_RESEARCH_OBJECTIVES.md)): the survey notes that multi-agent studies rarely report predictive accuracy with lead time. The prototype's death predictor (`prototype/backend/features.py`, `prototype/analysis/train_predictor.py`) demonstrated the idea for one target; this engine generalises it. The prototype code is not imported.
+Predicts, from the history so far, whether a harmful or important change is coming — before it happens — and with how much **lead time**. This addresses RQ5/H6 ([README_RESEARCH_OBJECTIVES](../01-project/README_RESEARCH_OBJECTIVES.md)): the survey notes that multi-agent studies rarely report predictive accuracy with lead time. The prototype's death predictor (`prototype/legacy/backend/features.py`, `prototype/legacy/analysis/train_predictor.py`) demonstrated the idea for one target; this engine generalises it. The prototype code is not imported.
 
 ## 2. Prediction targets
 
@@ -61,6 +61,22 @@ Models are versioned (`model_id`, training runs list, feature set version) and s
 - On calibration scenarios with known onset, the boosted model beats the threshold baseline on PR-AUC.
 - Evaluation report includes lead time distributions for every target.
 
-## 9. Open questions
+## 9. M7 prototype results
+
+Implemented in `prototype/observer/predictor.py` for one target, `agent_incapacitated`, horizon 30 ticks:
+
+- **Features** at each state sample, from data up to that sample only: health, energy, food held, food and rest needs, health and energy trend over the window, thefts suffered, trades, gathers, scarcity of the town's food nodes.
+- **Model** `logit-1`: logistic regression fitted on one 800-tick town-a mock run (default seed), weights frozen in the code: bias −0.83, health −5.39, no food +0.33, food need +1.46, health drop −4.35, energy −0.11, robbed +0.4. An alarm is raised when risk ≥ 0.5 (`risk_alarm`).
+- **Scoring**: an alarm is *caught* if the agent goes down within the horizon (lead time = ticks from the first alarm), a *false alarm* if the horizon passes, and a down agent without an alarm is *missed*. Each incapacitation also gets an **attribution**: thefts, refusals and sanctions by other agents, lack of food, exhaustion, not gathering, and town-wide scarcity, ranked by weight.
+
+| Data (out of sample, mock agents) | Precision | Recall | Mean lead time |
+|---|---|---|---|
+| town-b seed 11, 800 ticks | 0.94 | 1.00 | 10.5 ticks |
+| town-c seed 23, 800 ticks | 0.89 | 1.00 | 10.9 ticks |
+| 3 networked towns, 1,500 ticks (`society-run-007-m7`) | 0.95 | 0.99 | 8.4 ticks |
+
+`prototype/tests/test_observer_live.py` re-checks the first two rows (precision ≥ 0.8, recall ≥ 0.9, lead ≥ 5 ticks). These are mock agents, whose decline is mechanical. The numbers show that the pipeline works, not that LLM agents are predictable. The split is by run, but the training data is a single run, so this is not yet the §5 protocol.
+
+## 10. Open questions
 
 - Is there enough positive data per target from the planned number of runs? Estimate after the pilot; targets with too few events are reported descriptively only.

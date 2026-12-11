@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Panel, Tabs, ErrorBanner, EmptyState } from "../components/ui";
 import { TownMap } from "../components/viz/TownMap";
+import { PixelView } from "../features/pixel/PixelView";
 import { AgentList } from "../features/town/AgentList";
 import { AgentPanel } from "../features/town/AgentPanel";
 import { TownHeader } from "../features/town/TownHeader";
@@ -23,6 +24,8 @@ const BACKFILL = ["communication.message_sent", "trade.committed"];
 export function App() {
   const s = useStore();
   const [tab, setTab] = useState<Tab>("Timeline");
+  const [view, setView] = useState<"pixel" | "dashboard">(() => (localStorage.getItem("mas.view") === "dashboard" ? "dashboard" : "pixel"));
+  const pickView = (v: "pixel" | "dashboard") => { setView(v); localStorage.setItem("mas.view", v); };
 
   useEffect(() => {
     const off = window.mas.app.onServiceState(s.setService);
@@ -87,7 +90,7 @@ export function App() {
   const svc = s.service;
   return (
     <div className="app" style={{ gridTemplateRows: "auto auto 1fr" }}>
-      {s.status ? <TownHeader status={s.status} /> : <header className="header"><h1>MAS town</h1><span className="muted">connecting to the town service…</span></header>}
+      {s.status ? <TownHeader status={s.status} view={<ViewToggle value={view} onChange={pickView} />} /> : <header className="header"><h1>MAS town</h1><span className="muted">connecting to the town service…</span></header>}
       <div>
         {svc?.state === "error" && (
           <ErrorBanner message={`Town service: ${svc.message ?? "failed"}`} action={<button onClick={() => void window.mas.app.restartService()}>Restart service</button>} />
@@ -95,6 +98,7 @@ export function App() {
         {s.error && svc?.state !== "error" && <ErrorBanner tone="warning" message={s.error} />}
         {s.status?.state === "failed" && <ErrorBanner message="The run failed. See the System tab for the service log." />}
       </div>
+      {view === "pixel" ? <PixelView onDetails={() => pickView("dashboard")} /> : (
       <main className="main">
         <Panel title="Town map">
           {s.world ? <TownMap world={s.world} agents={agents} selected={s.selected} onSelect={s.select} /> : <EmptyState>Loading map…</EmptyState>}
@@ -119,6 +123,16 @@ export function App() {
           </div>
         </section>
       </main>
+      )}
     </div>
+  );
+}
+
+function ViewToggle({ value, onChange }: { value: "pixel" | "dashboard"; onChange(v: "pixel" | "dashboard"): void }) {
+  return (
+    <span className="view-toggle" role="group" aria-label="View">
+      <button aria-pressed={value === "pixel"} onClick={() => onChange("pixel")}>Town</button>
+      <button aria-pressed={value === "dashboard"} onClick={() => onChange("dashboard")}>Dashboard</button>
+    </span>
   );
 }

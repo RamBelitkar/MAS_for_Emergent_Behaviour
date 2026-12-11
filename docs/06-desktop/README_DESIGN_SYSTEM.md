@@ -1,6 +1,6 @@
 # Design System
 
-**Status:** In progress (M5: tokens, light/dark themes and the town-mode components)
+**Status:** In progress (M5: tokens, light/dark themes and the town-mode components; M7: pixel town theme, §9)
 
 ## 1. Purpose and scope
 
@@ -74,6 +74,15 @@ M5: `styles/tokens.css` is the only file with raw colours (checked by `npm run c
 - All screens use only tokens (lint rule against raw colour values).
 - Light and dark themes both pass contrast checks.
 
-## 9. Open questions
+## 9. Pixel town theme
+
+The pixel view in the town app and the whole observer dashboard use a warm "game HUD" theme, after the user's mock-up:
+
+- **HUD tokens** (`--px-*` in `tokens.css`): dark wood panels (`--px-panel`, `--px-panel-2`, `--px-inset`), a double bevelled frame (`--px-edge`, `--px-edge-hi`), cream ink (`--px-ink`, `--px-ink-2`), gold titles (`--px-gold`), meter tracks and fills. One theme in both light and dark mode, so it matches the map. Monospace type, upper-case panel titles, square buttons.
+- **Map palette** (`renderer/src/pixel/palette.ts`): grass per season, water, roads, building materials, roofs, people, icons, light overlays. The map is an illustration, not data colour, so this file is the **only exemption** from the raw-colour rule in `scripts/check-tokens.mjs`. Marks that carry state on the map (selection, status) reuse the status colours.
+- **Data on the HUD** still follows the rest of this document. Status is shown with a dot plus a label, never colour alone; meters have a numeric label; chart series use the validated categorical steps; agent text is plain text.
+- The observer dashboard has its own `prototype/frontend/src/tokens.css` with the same `--px-*` values, the dark series steps and the status colours, and its own copy of the token check.
+
+## 10. Open questions
 
 - Dark theme as default for lab screens? Proposed: follow OS setting.

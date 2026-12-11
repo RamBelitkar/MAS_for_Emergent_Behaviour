@@ -83,6 +83,56 @@ class TickAdvanced(Payload):
     round: NonNegInt
 
 
+class SampledAgent(FrozenContract):
+    name: str
+    role: str
+    status: str
+    location: str
+    health: float
+    energy: float
+    needs: dict[str, float] = Field(default_factory=dict)
+    items: dict[str, int] = Field(default_factory=dict)
+    model_profile_id: str
+
+
+class SampledNode(FrozenContract):
+    resource: str
+    location: str
+    level: int
+    capacity: int
+
+
+class SampledInstitution(FrozenContract):
+    name: str
+    kind: str
+    status: str
+    members: list[str] = Field(default_factory=list)
+    treasury: dict[str, int] = Field(default_factory=dict)
+    offices: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class SampledLocation(FrozenContract):
+    kind: str
+    x: float
+    y: float
+
+
+class StateSampled(Payload):
+    """Objective state sample for the observer (README_OBSERVER_SYSTEM §7). Emitted every
+    ``sample_every`` ticks, only while an observer link is attached; visibility ``observer``."""
+
+    tick: NonNegInt
+    agents: dict[str, SampledAgent] = Field(default_factory=dict)
+    nodes: dict[str, SampledNode] = Field(default_factory=dict)
+    institutions: dict[str, SampledInstitution] = Field(default_factory=dict)
+    prices: dict[str, dict[str, int]] = Field(default_factory=dict)
+    rules_in_force: NonNegInt = 0
+    # first sample of a process only: the map, so the observer can draw the town
+    locations: dict[str, SampledLocation] | None = None
+    roads: list[tuple[str, str]] | None = None
+    display_name: str | None = None
+
+
 class TownStalled(Payload):
     seconds_since_tick: float
     pending_tasks: list[str] = Field(default_factory=list)
@@ -647,6 +697,7 @@ EVENT_TYPES: dict[str, type[Payload]] = {
     "town.checkpoint_saved": CheckpointSaved,
     "town.tick_advanced": TickAdvanced,
     "town.stalled": TownStalled,
+    "town.state_sampled": StateSampled,
     "town.error_logged": ErrorLogged,
     # world
     "world.action_accepted": ActionAccepted,

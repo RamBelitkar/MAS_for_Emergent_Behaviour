@@ -1,5 +1,5 @@
 // Header: town, run, clock, run state and controls, model health, peers (README_TOWN_DASHBOARD §2, §4).
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { TownStatus } from "../../generated";
 import { Badge, ConfirmDialog, StatusDot, type Tone } from "../../components/ui";
 import { fmt } from "../../lib/format";
@@ -9,7 +9,7 @@ const STATE_TONE: Record<TownStatus["state"], Tone> = {
   created: "neutral", running: "good", paused: "warning", stopping: "warning", stopped: "neutral", failed: "critical",
 };
 
-export function TownHeader({ status }: { status: TownStatus }) {
+export function TownHeader({ status, view }: { status: TownStatus; view?: ReactNode }) {
   const stream = useStore((s) => s.stream);
   const setError = useStore((s) => s.setError);
   const [confirmStop, setConfirmStop] = useState(false);
@@ -45,6 +45,7 @@ export function TownHeader({ status }: { status: TownStatus }) {
         {s === "paused" && <button className="primary" disabled={busy} onClick={() => run("resume")}>Resume</button>}
         {(s === "running" || s === "paused") && <button disabled={busy} onClick={() => setConfirmStop(true)}>Stop</button>}
       </span>
+      {view}
       <span className="grow" />
       {status.agent_kind && <Badge>agents: {status.agent_kind}</Badge>}
       {models.map(([id, m]) => (

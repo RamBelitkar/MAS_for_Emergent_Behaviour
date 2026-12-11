@@ -82,6 +82,12 @@ One definition for every term used across the documentation. When another docume
 | **Candidate pattern** | A detector's report. Not proof of emergence until checked against controls. |
 | **Planted pattern** | A pattern deliberately produced by mock agents to test whether a detector can find it. |
 | **Intervention** | A deliberate change made by the mitigation engine during a run. Only allowed in conditions that enable it. |
+| **Observer link** | The connection a town opens to the observer to push its committed events as signed batches. The observer answers only with acks and resend requests. See [README_OBSERVER_SYSTEM](../05-research/README_OBSERVER_SYSTEM.md) §3. |
+| **State sample** | A `town.state_sampled` event: a town's per-agent status, stocks and node levels every few ticks, sent only to the observer so it can draw towns and compute stock-based metrics. Not used by replay. |
+| **Recommendation** | What the observer would suggest doing about a candidate pattern (e.g. "a harvest limit at the depleted node"). Recorded with `applied: false`; in baseline runs it is never sent anywhere. |
+| **Early warning** | A prediction that an agent will be incapacitated within the horizon; scored afterwards as caught (with lead time), missed or false alarm. |
+| **Attribution** | After an agent goes down, the ranked list of agents and conditions that contributed (thefts, refusals, sanctions, scarcity, exhaustion). |
+| **Pixel town view** | The pixel-art drawing of a town in the town app and the observer dashboard. Cosmetic only: it shows reported data and animates movement between reports, and is never used for analysis. |
 | **Baseline** | A condition with no intervention and the passive observer. |
 | **Manifest** | The file that records everything needed to reproduce a run: configs, seeds, model versions, code commit. |
 

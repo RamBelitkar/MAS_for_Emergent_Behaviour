@@ -97,6 +97,7 @@ Fields that are already in the envelope are not repeated in payloads: the acting
 | `town.checkpoint_saved` | checkpoint id, tick, town sequence, state hash |
 | `town.tick_advanced` | tick, round (emitted every N ticks only, configurable) |
 | `town.stalled` | seconds since last tick, pending tasks (watchdog) |
+| `town.state_sampled` | tick; per agent: status, location, health, energy, needs, items; nodes; institutions (members, treasury, offices); last prices; the map on the first sample. Every `sample_every` ticks, only while an observer link is attached; visibility `observer` |
 | `town.error_logged` | component, error class, message |
 
 ### World

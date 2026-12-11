@@ -7,9 +7,9 @@ These rules govern **all AI assistants and contributors** working in this reposi
 ## 1. Strict Project Scope (No Out-of-Scope Work)
 
 1. **Stay strictly oriented to this project.** Only plan, design, edit, or suggest code, configs, tests, and docs that belong to **MAS for Emergent Behaviour** as defined in [README.md](README.md) and [docs/](docs/).
-2. **Do not invent unrequested features or detours.** Do not add unrelated tools, services, frameworks, UI screens, or speculative abstractions outside the documented architecture (`mas/`, `apps/desktop/`, `configs/`, `tests/`, `analysis/`, `deploy/`).
+2. **Do not invent unrequested features or detours.** Do not add unrelated tools, services, frameworks, UI screens, or speculative abstractions outside the documented architecture (`mas/`, `apps/desktop/`, `configs/`, `tests/`, `analysis/`, `deploy/`, and the observer station in `prototype/`).
 3. **If a request conflicts with `docs/` or goes beyond project scope**, stop and ask the user for clarification or propose a `docs/` update before writing code.
-4. **Never modify `prototype/`.** The `prototype/` directory is preserved unchanged as a historical reference only ([README_DEVELOPMENT_GUIDE.md](docs/01-project/README_DEVELOPMENT_GUIDE.md)).
+4. **`prototype/` is the observer station (M7); `prototype/legacy/` is frozen.** By the user's decision (M7), `prototype/` holds the monitoring phase: `observer/` (Python), `frontend/` (dashboard), `electron/` (shell), `configs/`, `tests/`. The observer there imports only `mas.contracts` and stays passive. The first single-world prototype was moved unchanged to `prototype/legacy/` and must not be modified ([README_DEVELOPMENT_GUIDE.md](docs/01-project/README_DEVELOPMENT_GUIDE.md)).
 
 ---
 
