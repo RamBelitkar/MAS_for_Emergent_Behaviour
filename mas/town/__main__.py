@@ -47,6 +47,15 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--exit-when-stopped", action="store_true", help="with --serve: exit when the run stops")
     ap.add_argument("--exit-with-parent", action="store_true", help="stop when the parent process exits")
     ap.add_argument("--network", action="store_true", help="connect to the peer towns in the network section")
+    ap.add_argument(
+        "--observer", metavar="URL", help="push events to this observer (default: network.observer)"
+    )
+    ap.add_argument(
+        "--observer-key",
+        metavar="SPEC",
+        help="observer public key, e.g. ed25519:file:keys/observer.pub (default: network.observer)",
+    )
+    ap.add_argument("--sample-every", type=int, default=10, help="ticks between town.state_sampled events")
     args = ap.parse_args(argv)
 
     try:
@@ -87,7 +96,13 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 2
 
-    if args.serve or args.network:
+    obs = resolved.config.network.observer if resolved.config.network else None
+    args.observer = args.observer or (obs.url if obs else None)
+    args.observer_key = args.observer_key or (obs.public_key if obs else None)
+    if args.observer and not args.observer_key:
+        print("--observer needs --observer-key (the observer's public key)", file=sys.stderr)
+        return 2
+    if args.serve or args.network or args.observer:
         try:
             code = asyncio.run(_service(rt, args))
         except (SetupError, KeyFileError, ValueError) as exc:
@@ -160,7 +175,17 @@ async def _service(rt: TownRuntime, args: argparse.Namespace) -> int:
         def capture_signals(self):  # type: ignore[no-untyped-def]  # signals are handled above
             yield
 
+    link = None
     async with service.running():
+        if args.observer:
+            from mas.town.observer_link import ObserverLink
+
+            link = ObserverLink.from_args(
+                rt, args.observer, args.observer_key, base=Path.cwd(), sample_every=args.sample_every
+            )
+            link.start()
+            if not args.quiet:
+                print(f"{cfg.town.town_id}: pushing events to the observer at {args.observer}", flush=True)
         server = None
         api_task = None
         if args.serve:
@@ -183,6 +208,8 @@ async def _service(rt: TownRuntime, args: argparse.Namespace) -> int:
         if server is not None and api_task is not None:
             server.should_exit = True
             await api_task
+    if link is not None:  # after the run stopped: push the final events too
+        await link.stop()
     return 1 if rt.run_state == "failed" else 0
 
 

@@ -1,45 +1,68 @@
-// Electron shell for the monitor. It starts the Python backend (unless one is already
-// running on port 8000) and opens the dashboard served by it. Closing the window stops
-// the backend it started; a game in progress is already saved in data/events.db.
-const { app, BrowserWindow } = require('electron')
-const { spawn } = require('child_process')
-const path = require('path')
-const http = require('http')
+// Observer station shell (README_ELECTRON_APP §9, observer mode). Starts the observer service
+// (python -m observer) unless one already answers on the API port, then shows its dashboard.
+// The service keeps ingesting while the window is closed only if it was started separately;
+// a service this shell started is stopped with it, after the window closes.
+const { app, BrowserWindow, dialog } = require("electron");
+const { spawn } = require("node:child_process");
+const { existsSync } = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
 
-const ROOT = path.resolve(__dirname, '..')
-const URL = 'http://localhost:8000/'
-let backend = null
+const ROOT = path.resolve(__dirname, "..");         // prototype/
+const REPO = path.resolve(ROOT, "..");
+const arg = (name, dflt) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : dflt;
+};
+const API_PORT = Number(arg("api-port", "8302"));
+const URL = `http://127.0.0.1:${API_PORT}/`;
+let service = null;
 
-function ping() {
-  return new Promise(res => {
-    http.get(URL + 'api/settings/default', r => { r.resume(); res(r.statusCode === 200) }).on('error', () => res(false))
-  })
-}
+const ping = () => new Promise((res) => {
+  http.get(`${URL}api/runs`, (r) => { r.resume(); res(r.statusCode === 200); }).on("error", () => res(false));
+});
 
-async function ensureBackend() {
-  if (await ping()) return
-  const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
-  backend = spawn(python, ['-m', 'uvicorn', 'backend.server:app', '--port', '8000'], { cwd: ROOT, stdio: 'inherit' })
-  for (let i = 0; i < 40; i++) {
-    if (await ping()) return
-    await new Promise(r => setTimeout(r, 250))
+async function ensureService() {
+  if (await ping()) return;
+  const venv = path.join(REPO, ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+  const python = arg("python", existsSync(venv) ? venv : "python3");
+  const args = ["-m", "observer", "--config", arg("config", "configs/observer.yaml"), "--api-port", String(API_PORT)];
+  if (arg("listen-port")) args.push("--listen-port", arg("listen-port"));
+  if (arg("db")) args.push("--db", arg("db"));
+  service = spawn(python, args, { cwd: ROOT, stdio: "inherit", env: { ...process.env, PYTHONPATH: REPO } });
+  service.on("exit", (code) => { service = null; if (code) console.error(`observer exited with ${code}`); });
+  for (let i = 0; i < 60; i++) {
+    if (await ping()) return;
+    if (!service) throw new Error("the observer service exited during start-up (see the terminal)");
+    await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error('Backend did not start on port 8000')
+  throw new Error(`the observer did not answer on ${URL}`);
 }
 
 async function createWindow() {
-  const win = new BrowserWindow({ width: 1500, height: 950, backgroundColor: '#0b1120', title: 'MAS Reliability Monitor' })
-  win.setMenuBarVisibility(false)
+  const win = new BrowserWindow({
+    width: 1600, height: 980, title: "MAS observer station", backgroundColor: "#2b1d16",
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  win.setMenuBarVisibility(false);
+  // only the local dashboard; links elsewhere are refused
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith(URL)) e.preventDefault(); });
   try {
-    await ensureBackend()
-    await win.loadURL(URL)
+    await ensureService();
+    await win.loadURL(URL);
   } catch (e) {
-    await win.loadURL('data:text/html,' + encodeURIComponent(`<body style="background:#0b1120;color:#e2e8f0;font-family:sans-serif;padding:40px"><h2>Could not start the backend</h2><p>${e.message}</p><p>Run <code>pip install -r requirements.txt</code> in the testbed folder, then reopen.</p></body>`))
+    dialog.showErrorBox("Observer station", `${e.message}\n\nCheck keys/observer.ed25519 and prototype/configs/observer.yaml (prototype/README.md).`);
+    app.quit();
   }
 }
 
-app.whenReady().then(createWindow)
-app.on('window-all-closed', () => {
-  if (backend) backend.kill()
-  app.quit()
-})
+function stopService() {
+  if (service) { service.kill("SIGTERM"); service = null; }
+}
+
+app.whenReady().then(createWindow);
+app.on("window-all-closed", () => app.quit());
+app.on("will-quit", stopService);
+// a signal to the shell (Ctrl-C, kill) must not leave the observer it started behind
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { stopService(); app.quit(); });

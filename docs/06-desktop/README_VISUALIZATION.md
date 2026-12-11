@@ -1,6 +1,6 @@
 # Visualisation
 
-**Status:** In progress (M5: town map, line chart, relationship graph; observer charts in M7)
+**Status:** In progress (M5: town map, line chart, relationship graph; M7: pixel town renderer, observer small multiples and society graph. Stacked area, Lorenz, depth chart and evidence chain are still to come.)
 
 ## 1. Purpose and scope
 
@@ -56,13 +56,25 @@ Static report figures: matplotlib (same colour tokens exported to a Python modul
 
 `apps/desktop/renderer/src/components/viz/` — `LineChart`, `StackedArea`, `Lorenz`, `DepthChart`, `ForceGraph`, `TownMap`, `Timeline`, `EvidenceChain`. `analysis/figures.py` for static equivalents.
 
-M5: plain SVG, no chart library. `TownMap` (locations at their layout coordinates, roads, agents as dots around their location, hover details, click to select), `LineChart` (2 px lines, one y-axis, crosshair + tooltip, legend for ≥ 2 series, end labels for ≤ 4, table view), `ForceGraph` (spring layout seeded from the previous positions, recomputed at most once per second, edge width = interaction count, selection highlight). `StackedArea`, `Lorenz`, `DepthChart`, `EvidenceChain` belong to the observer dashboard (M7).
+M5: plain SVG, no chart library. `TownMap` (locations at their layout coordinates, roads, agents as dots around their location, hover details, click to select), `LineChart` (2 px lines, one y-axis, crosshair + tooltip, legend for ≥ 2 series, end labels for ≤ 4, table view), `ForceGraph` (spring layout seeded from the previous positions, recomputed at most once per second, edge width = interaction count, selection highlight). `StackedArea`, `Lorenz`, `DepthChart`, `EvidenceChain` belong to the observer dashboard.
+
+M7 (observer, `prototype/frontend/src/charts.tsx`): `LineChart` small multiples (one line per town plus society, fixed town colours, legend, crosshair tooltip) and a `ForceGraph` of the cross-town interaction network (colour = town; solid = trade/gift, dashed = messages only, red = mostly theft; hover highlights neighbours). Chart colours are the dark-mode series steps, validated on the pixel panel surface `#2b1d16`: all six checks pass.
 
 ## 7. Acceptance criteria
 
 - Each chart in the catalogue has a component with a story/demo using fixture data.
 - Colour palette passes a colour-blindness simulation check.
 
-## 8. Open questions
+## 8. Pixel town renderer
 
-- Whether a pixel-art style town view is wanted for demos (purely cosmetic, separate component, never used for analysis).
+Decided in M7 (the open question below): the user asked for a pixel-art town like their mock-up. It is a separate component, never used for analysis.
+
+- `apps/desktop/renderer/src/pixel/`: `renderer.ts` (class `PixelTown`: camera, pan and zoom, walkers, bubbles, light, weather, name plates, minimap), `terrain.ts` (static layer: ground by season, river, L-shaped roads with bridges, buildings by location kind and resource, trees; drawn once per map and season into an offscreen canvas), `sprites.ts` (procedural people from a hash of the agent id plus role hats and shirts; 7×7 icons), `feed.ts` (event → plain sentence and bubble), `scene.ts` (input type), `palette.ts`.
+- Framework-free canvas code with no imports outside the folder, so the observer dashboard reuses it unchanged (`@pixel` alias).
+- Input is a `Scene` (locations, roads, nodes, agents, structures, time of day, season, weather, plate labels). Output is pixels only: the renderer never reports state back.
+- Crisp pixels: native resolution 16 px per tile, `imageSmoothingEnabled = false`, integer pixel rects; text plates in screen space at a constant size.
+- Performance: the static layer is one `drawImage`. Per frame it draws agents, bubbles, smoke and particles at display refresh. Sprites are cached per look, direction and frame.
+
+## 9. Open questions
+
+- ~~Whether a pixel-art style town view is wanted for demos~~: yes, see §8.

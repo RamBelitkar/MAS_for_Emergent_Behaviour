@@ -17,7 +17,8 @@ configs/               YAML configurations
 tests/                 Python tests
 analysis/              notebooks and report scripts
 deploy/                service templates, scripts
-prototype/             first prototype — reference only, not modified
+prototype/             observer station (M7): observer/, frontend/, electron/, configs/, tests/
+prototype/legacy/      first prototype — reference only, not modified
 ```
 
 ## 3. Setup
@@ -27,6 +28,8 @@ python3.11 -m venv .venv
 .venv/bin/pip install -e '.[dev]'
 .venv/bin/pre-commit install
 scripts/check.sh                                   # ruff, mypy, pytest, schema export, config check
+(cd apps/desktop && npm install)                   # town app; also apps/desktop/node_modules/.bin/electron for the observer shell
+(cd prototype/frontend && npm install && npm run build)   # observer dashboard, served by python -m observer
 ```
 
 Useful commands (available from M1):

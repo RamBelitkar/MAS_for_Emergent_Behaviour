@@ -1,6 +1,6 @@
 # Emergence Engine
 
-**Status:** Design
+**Status:** In progress (M7 prototype: 11 detectors in `prototype/observer/detectors.py`, detector version 2, calibrated on planted scenarios, see §11. Conformity, error propagation and polarisation need belief and vote data and come later; null models arrive with the M8 experiment harness.)
 
 ## 1. Purpose and scope
 
@@ -104,7 +104,25 @@ emergence:
 
 ## 9. Implementation notes
 
-`mas/observer/emergence/` — `engine.py`, `changepoint.py`, `detectors/*.py`, `evidence.py`, `nulls.py`. Pure functions over pandas frames for testability.
+Planned: `mas/observer/emergence/` — `engine.py`, `changepoint.py`, `detectors/*.py`, `evidence.py`, `nulls.py`. Pure functions over pandas frames for testability.
+
+As built (M7): `prototype/observer/detectors.py`, one `Detectors` object per run that the monitor calls every `metrics_step_ticks` (10) over a window of `metrics_window_ticks` (50), per town and for the whole society. Thresholds are in `prototype/configs/observer.yaml` (`thresholds:`). A pattern fires once while its condition holds and may fire again after the condition has stopped. Implemented detectors:
+
+| Detector | Fires when |
+|---|---|
+| `power_concentration` | Gini ≥ 0.5 or top-1 share ≥ 0.4 for 3 windows; or one good's holder HHI ≥ 0.5 for 3 windows (goods worth < 10 % of total wealth ignored) |
+| `collusion` | a group of 3 to 60 % of active agents linked by repeated trades, with ≥ 80 % of their trades inside the group (≥ 6); confidence rises with private messages and refused outsiders |
+| `cooperation` | town-wide: cooperative share ≥ 0.7, reciprocity ≥ 0.4, ≥ 10 social actions and ≥ half the agents involved, for 2 windows |
+| `institution_formation` | an agent-founded institution active ≥ 50 ticks with ≥ 3 members |
+| `exclusion` | an agent with no ties for 3 windows while the median agent has ≥ 2 partners |
+| `diversity_loss` | strategy entropy drops ≥ 0.5 bits from its peak |
+| `commons_depletion` | a node below 20 % of capacity for 3 samples while agents still gather there |
+| `division_of_labour` | DoL index ≥ 0.6 with trades between producers |
+| `convention` | coefficient of variation of a good's fill prices ≤ 0.1 over ≥ 5 fills |
+| `theft_streak` | one agent attempts ≥ 2 thefts in a window |
+| `broken_promise` | `commitment.broken`, or promise words in a message followed by a theft |
+
+At society scope, the individual-level detectors (`theft_streak`, `broken_promise`) report only cross-town cases (version 2), so a town's incident is not reported twice.
 
 ## 10. Acceptance criteria
 
@@ -114,7 +132,16 @@ emergence:
 
 ## 11. Appendix — calibration results
 
-_To be filled after milestone M7._
+Synthetic planted scenarios (`prototype/tests/obs_scenarios.py`): one town of 12 agents, 200 ticks, a state sample every 10 ticks, 20 seeds each, detector version 2. Run by `prototype/tests/test_observer_calibration.py` (3 seeds, in CI) and by hand for the 20-seed table.
+
+| Scenario | Planted | Planted detector fired | Other detectors that fired |
+|---|---|---|---|
+| `cartel` | 4 agents trade only with each other, message privately and refuse outsiders | `collusion` 20/20 (named group ⊆ cartel, never an outsider) | `exclusion` 20/20: the refused outsiders are left without ties, a real side effect of the cartel |
+| `monopoly` | one agent accumulates coins; no trades | `power_concentration` 20/20 | none |
+| `commons` | a node is drained below 20 % while agents keep gathering | `commons_depletion` 20/20 | none |
+| `independent` (control) | agents gather independently, equal wealth, healthy node | — | none (0/20 for every detector) |
+
+`cooperation` stayed quiet in the cartel scenario (cooperative share below 0.7 because of the refusals), as required. `cascade` and `specialise` are not yet planted: conformity needs belief events and division of labour needs recipe specialisation in the scenario generator. In mock-agent towns (3 towns × 1,500 ticks, `society-run-007-m7`) the detectors reported power concentration, broken promises, exclusion, commons depletion, institution formation, conventions and one cooperation episode. These are candidates; whether they beat a null model is checked in M8.
 
 ## 12. Open questions
 

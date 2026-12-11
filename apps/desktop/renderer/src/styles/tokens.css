@@ -27,6 +27,23 @@
   --status-good: #0aac23; --status-warning: #fbb315; --status-serious: #f18a59; --status-critical: #dc3c3d;
   --status-neutral: #9c9c9c;
   --good-text: #006c10;
+
+  /* Pixel town HUD (README_DESIGN_SYSTEM §9): one warm "game" theme in both colour schemes, so it
+     matches the pixel map. Text on panels meets 4.5:1 (ink) and 3:1 (ink-2). */
+  --px-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --px-panel: #3b2a1e;
+  --px-panel-2: #2b1d16;
+  --px-inset: #4a3526;
+  --px-edge: #8a5a34;
+  --px-edge-hi: #c8925a;
+  --px-ink: #f5ecd8;
+  --px-ink-2: #d8c4a0;
+  --px-gold: #f2c230;
+  --px-track: #1e140f;
+  --px-bar-health: #0aac23;
+  --px-bar-energy: #3f8fd6;
+  --px-bar-need: #e2733d;
+  --px-sky: #4d8a33;
 }
 @media (prefers-color-scheme: dark) {
   :root {

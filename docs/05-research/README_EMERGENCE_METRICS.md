@@ -1,6 +1,6 @@
 # Emergence Metrics
 
-**Status:** Design
+**Status:** In progress (M7 prototype: cooperation, inequality, concentration, network, strategy diversity, division of labour, price convention, commitments and institution counts in `prototype/observer/metrics.py`; opinion metrics, confidence intervals and per-formula unit tests still to come)
 
 ## 1. Purpose and scope
 
@@ -91,6 +91,8 @@ Each metric value is stored as `{metric, version, level, scope_id, window_from, 
 ## 12. Implementation notes
 
 `mas/observer/metrics/` — one module per group (`cooperation.py`, `inequality.py`, `networks.py`, `opinions.py`, `conventions.py`, `labour.py`, `governance.py`, `welfare.py`, `society.py`), each exposing `compute(ctx: WindowContext) -> list[MetricValue]`. Unit tests with hand-computed small examples for every formula.
+
+M7 as built: `prototype/observer/metrics.py` computes for each window (50 ticks, every 10 ticks), per town and for the society: agents active and down, mean health; Gini of wealth (holdings valued at the town's last prices, coins = 1) and the richest agent's share; the highest holder concentration (HHI) over goods worth ≥ 10 % of total wealth; cooperative share of social actions (trades and gifts vs refusals, thefts and sanctions), reciprocity, trades, messages and thefts; network density, clustering, degree centralisation and isolates share; cross-town tie share (society only); strategy entropy over each agent's dominant action; division-of-labour index; lowest price coefficient of variation; commitment reliability; active institutions and rules in force; median degree. Each output is stored as `{scope, metrics}` at its window's end tick (`/api/runs/{sim}/outputs/metrics`).
 
 ## 13. Acceptance criteria
 

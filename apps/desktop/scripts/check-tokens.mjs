@@ -11,10 +11,12 @@ function walk(dir) {
     const p = join(dir, f);
     if (statSync(p).isDirectory()) { if (f !== "generated") walk(p); continue; }
     if (!/\.(tsx?|css)$/.test(f) || f === "tokens.css") continue;
+    // the pixel-art palette is an illustration, not data colour (README_DESIGN_SYSTEM §9)
+    const exempt = p.endsWith(join("pixel", "palette.ts"));
     const text = readFileSync(p, "utf8");
     text.split("\n").forEach((line, i) => {
-      if (/#[0-9a-fA-F]{3,8}\b(?![\w-])/.test(line) && !/^\s*(\/\/|\*)/.test(line)) bad.push(`${p}:${i + 1}: raw colour: ${line.trim()}`);
-      if (/rgba?\(|hsla?\(/.test(line)) bad.push(`${p}:${i + 1}: raw colour function: ${line.trim()}`);
+      if (!exempt && /#[0-9a-fA-F]{3,8}\b(?![\w-])/.test(line) && !/^\s*(\/\/|\*)/.test(line)) bad.push(`${p}:${i + 1}: raw colour: ${line.trim()}`);
+      if (!exempt && /rgba?\(|hsla?\(/.test(line)) bad.push(`${p}:${i + 1}: raw colour function: ${line.trim()}`);
       if (/dangerouslySetInnerHTML|innerHTML\s*=/.test(line)) bad.push(`${p}:${i + 1}: HTML injection: ${line.trim()}`);
     });
   }

@@ -1,6 +1,6 @@
 # Electron Desktop Application
 
-**Status:** Implemented (M5: town mode; observer mode arrives with M7, packaging later)
+**Status:** Implemented (M5: town mode; M7: pixel town view in town mode, and the observer station as a separate shell in `prototype/electron/`; packaging later)
 
 ## 1. Purpose and scope
 
@@ -86,6 +86,8 @@ TypeScript everywhere; Vite for renderer; electron-vite or a simple esbuild scri
 M5 (`apps/desktop`): `electron/main.ts` (window with `contextIsolation`, `sandbox`, no `nodeIntegration`; navigation, `window.open`, webviews and permission requests denied; CSP header on every response; tray icon; single instance), `electron/services.ts` (supervises `python -m mas.town --serve`: started **detached** with a fresh `MAS_LOCAL_TOKEN`, logs to `<userData>/logs/town-service.log`, session in `<userData>/service.json` so a later launch **re-attaches** to the running town instead of starting a second one; polled every 3 s, a dead service shows the error banner with the last log lines and a Restart button), `electron/ipc.ts` (channel names; zod allow-list of API paths and the four run commands), `preload/index.ts` (`window.mas = { api, control, stream, app }`; the token never reaches the renderer except inside the stream URL). The renderer (`renderer/`, React + Zustand, built by Vite) reads only the local API through IPC and opens `WS /stream` itself (CSP allows `ws://127.0.0.1:*` only). Types are generated with `npm run gen:types` (one module per contract) into `renderer/src/generated/`.
 
 Closing the window asks once whether to keep the town running (default: yes, from `keepRunningOnClose`); the tray offers *Open*, *Quit (town keeps running)* and *Stop the town and quit*. App settings: `<userData>/settings.json` (`python`, `config`, `db`, `apiPort`, `keepRunningOnClose`, `extraArgs`), overridable with `--config`, `--python`, `--db`, `--api-port`, `--repo`.
+
+M7: the town renderer opens on the pixel view (`features/pixel/`, see [README_TOWN_DASHBOARD](README_TOWN_DASHBOARD.md) §8); the header switch goes back to the M5 dashboard. **Observer mode** is not a mode of this app yet: it is a small separate shell, `prototype/electron/main.js`. It starts `python -m observer` (unless one already answers on the API port), loads the dashboard the observer serves at http://127.0.0.1:8302/ with `contextIsolation`, `sandbox` and no `nodeIntegration`, refuses navigation elsewhere, and stops the service it started on quit or on SIGINT/SIGTERM. Flags: `--config`, `--db`, `--api-port`, `--listen-port`, `--python`. Run it with this app's Electron: `apps/desktop/node_modules/.bin/electron prototype/electron`.
 
 Checks: `npm run check` (typecheck of renderer and main/preload, token rule, build), also run by `scripts/check.sh` when `node_modules` exists. Verified by hand on Linux (Wayland): the window shows a live mock run; killing the Electron process leaves the town running (tick kept advancing); relaunching re-attaches to the same service.
 

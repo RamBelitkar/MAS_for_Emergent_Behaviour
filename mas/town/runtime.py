@@ -166,6 +166,10 @@ class TownRuntime:
         self.on_commit: list[Callable[[list[EventEnvelope], int], None]] = []
         self.alerts: list[Emitted] = []
         self.last_tick_at = time.monotonic()
+        # M7: observer link adds a state sample every ``sample_every`` ticks (town.state_sampled)
+        self.sampler: Callable[[], Emitted] | None = None
+        self.sample_every = 0
+        self._last_sample = -1
 
     @property
     def is_llm(self) -> bool:
@@ -486,6 +490,14 @@ class TownRuntime:
             self._pending += self.alerts
             self.alerts = []
         outbox, processed, delivered = self._cross_town_commit(tick)
+        if (
+            self.sampler is not None
+            and self.sample_every > 0
+            and tick % self.sample_every == 0
+            and tick != self._last_sample
+        ):
+            self._last_sample = tick
+            self._pending.append(self.sampler())
         snap = self.snapshot()
         state_hash = snapshot_hash(snap)
         if checkpoint:

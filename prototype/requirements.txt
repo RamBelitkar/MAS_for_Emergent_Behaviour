@@ -1,3 +1,8 @@
+# The observer station runs from the project's virtual environment (pip install -e '.[dev]' at the
+# repo root), which provides these; listed here for an observer-only PC.
+pydantic>=2.6
 fastapi>=0.110
 uvicorn[standard]>=0.29
-httpx>=0.27
+websockets>=12
+pynacl>=1.5
+pyyaml>=6
