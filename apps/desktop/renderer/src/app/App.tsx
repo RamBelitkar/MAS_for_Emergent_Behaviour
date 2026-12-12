@@ -6,6 +6,7 @@ import { TownMap } from "../components/viz/TownMap";
 import { PixelView } from "../features/pixel/PixelView";
 import { AgentList } from "../features/town/AgentList";
 import { AgentPanel } from "../features/town/AgentPanel";
+import { ConnectionBar } from "../features/town/ConnectionBar";
 import { TownHeader } from "../features/town/TownHeader";
 import { Economy } from "../features/town/tabs/Economy";
 import { Institutions } from "../features/town/tabs/Institutions";
@@ -26,10 +27,14 @@ export function App() {
   const [tab, setTab] = useState<Tab>("Timeline");
   const [view, setView] = useState<"pixel" | "dashboard">(() => (localStorage.getItem("mas.view") === "dashboard" ? "dashboard" : "pixel"));
   const pickView = (v: "pixel" | "dashboard") => { setView(v); localStorage.setItem("mas.view", v); };
+  const [display, setDisplay] = useState(false);
 
   useEffect(() => {
     const off = window.mas.app.onServiceState(s.setService);
-    void window.mas.app.info().then((i) => s.setService(i.service));
+    void window.mas.app.info().then((i) => {
+      s.setService(i.service);
+      if (i.display) { setDisplay(true); setView("pixel"); } // town PC screen: open on the pixel town
+    });
     return off;
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -89,11 +94,12 @@ export function App() {
   const agents = Object.values(s.agents);
   const svc = s.service;
   return (
-    <div className="app" style={{ gridTemplateRows: "auto auto 1fr" }}>
+    <div className={`app${display ? " display" : ""}`} style={{ gridTemplateRows: "auto auto 1fr" }}>
       {s.status ? <TownHeader status={s.status} view={<ViewToggle value={view} onChange={pickView} />} /> : <header className="header"><h1>MAS town</h1><span className="muted">connecting to the town service…</span></header>}
       <div>
+        {s.status && <ConnectionBar status={s.status} large={display} />}
         {svc?.state === "error" && (
-          <ErrorBanner message={`Town service: ${svc.message ?? "failed"}`} action={<button onClick={() => void window.mas.app.restartService()}>Restart service</button>} />
+          <ErrorBanner message={`Town service: ${svc.message ?? "failed"}${svc.restarts ? ` (restarted ${svc.restarts} times)` : ""}`} action={<button onClick={() => void window.mas.app.restartService()}>Restart service</button>} />
         )}
         {s.error && svc?.state !== "error" && <ErrorBanner tone="warning" message={s.error} />}
         {s.status?.state === "failed" && <ErrorBanner message="The run failed. See the System tab for the service log." />}

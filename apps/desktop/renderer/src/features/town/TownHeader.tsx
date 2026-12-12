@@ -1,4 +1,5 @@
-// Header: town, run, clock, run state and controls, model health, peers (README_TOWN_DASHBOARD §2, §4).
+// Header: town, run, clock, run state and controls, model health (README_TOWN_DASHBOARD §2, §4).
+// Peer and observer links are shown by the connection strip below it (§2.1).
 import { useState, type ReactNode } from "react";
 import type { TownStatus } from "../../generated";
 import { Badge, ConfirmDialog, StatusDot, type Tone } from "../../components/ui";
@@ -53,7 +54,7 @@ export function TownHeader({ status, view }: { status: TownStatus; view?: ReactN
           {id} {m.ok ? "ok" : "down"}{m.median_latency_ms != null ? ` · ${(m.median_latency_ms / 1000).toFixed(1)} s` : ""}
         </Badge>
       ))}
-      {peers.length > 0 && (
+      {peers.length > 0 && !status.connectivity && (
         <span className="row small">
           Peers:
           {peers.map(([t, st]) => (

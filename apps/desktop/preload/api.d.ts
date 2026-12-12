@@ -4,6 +4,7 @@ export type ServiceState = {
   message?: string;
   logTail: string[];
   apiPort: number;
+  restarts?: number; // automatic restarts of a crashed town service (it resumes from its checkpoint)
 };
 
 export type RunCommand = "start" | "pause" | "resume" | "stop";
@@ -13,7 +14,7 @@ export interface MasBridge {
   control(action: RunCommand, reason?: string): Promise<unknown>;
   stream: { info(): Promise<{ url: string }> };
   app: {
-    info(): Promise<{ mode: "town"; service: ServiceState; config: string }>;
+    info(): Promise<{ mode: "town"; service: ServiceState; config: string; display: boolean }>;
     restartService(): Promise<ServiceState>;
     quit(stopTown: boolean): Promise<void>;
     onServiceState(fn: (s: ServiceState) => void): () => void;

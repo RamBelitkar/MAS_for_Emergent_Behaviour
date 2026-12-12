@@ -1,6 +1,6 @@
 # Deployment
 
-**Status:** In progress (M5/M6: keys, local development society, desktop app; LAN install guide still design)
+**Status:** In progress (M5/M6: keys, local development society, desktop app; lab setup `python -m mas.lab` (§3) implemented and tested on one PC; the run on three LAN PCs, the node agent and `experiments preflight` are not done yet)
 
 ## 1. Purpose and scope
 
@@ -22,10 +22,32 @@ git clone <repo> mas && cd mas
 uv venv --python 3.11 && uv sync            # or: python -m venv .venv && pip install -r requirements.lock
 # Desktop
 cd apps/desktop && npm ci && npm run build && cd ../..
-# Keys (once per machine)
-python -m mas.keys new --id town-a          # town PCs: town-a, town-b, town-c; observer: observer, controller
 ```
-Copy public keys to the observer PC; it builds the shared `configs/network/lab.yaml` with all public keys and addresses, then distributes it (git commit or copy).
+
+### 3.1 Lab setup: type the addresses once (as built)
+
+Give each PC a fixed LAN address (DHCP reservation in the router is enough). Then, on **one** PC (usually the observer PC):
+```bash
+python -m mas.lab init --town town-a=192.168.1.11 --town town-b=192.168.1.12 --town town-c=192.168.1.13 \
+    --observer 192.168.1.10            # optional: --run-id society-run-100-lab  --template town-a=configs/towns/x.yaml
+```
+This creates the missing identity keys, `configs/lab/lab.yaml` (addresses, ports, public keys, run id, code commit), one config per town in `configs/lab/` (listen on the LAN, peers and observer with inline public keys, start gate 10 min, database `data/lab/<town>.sqlite`), `prototype/configs/lab-observer.yaml`, and one **bundle** per PC in `keys/lab-bundles/<id>/` holding that PC's private key and the configs. Carry each bundle to its PC on a USB stick (or scp), never by e-mail or chat. The configs contain public keys only and may be committed instead.
+
+On **each** PC, in the project folder:
+```bash
+python -m mas.lab install /media/usb/town-b   # key into keys/ (mode 600), configs into place
+python -m mas.lab doctor                      # one line per check, with the fix: key matches, address
+                                              # is this PC, port free, firewall command, config resolves,
+                                              # model server answers, peers/observer reachable, commit, disk
+python -m mas.lab start                       # town PC: town screen (display mode) + town service
+python -m mas.lab start --headless            # town PC without a screen (restarts the town if it crashes)
+python -m mas.lab start                       # observer PC: observer service; --ui opens its dashboard
+```
+The PC's role is found from the private key it holds (`--as ID` if it holds several). Unreachable peers are only warnings: the other PC may not be started yet.
+
+**Order and outages do not matter.** A new run waits at tick 0 until all towns are connected (at most `start_gate_s`). If a PC loses the network, its town keeps running and queues what it has to send; if a PC crashes or reboots, `mas.lab start` again (or the desktop app's automatic restart) resumes the same run from the last checkpoint, and the town catches up. See [README_DISTRIBUTED_ARCHITECTURE](../04-network/README_DISTRIBUTED_ARCHITECTURE.md) §3 and [README_FAULT_TOLERANCE](../04-network/README_FAULT_TOLERANCE.md) §8. To change addresses, re-run `init` and install the new bundles.
+
+Manual alternative: `python -m mas.keys new --id town-a` on each PC and copy the public keys into the town configs by hand.
 
 ## 4. Town PC: model server
 
@@ -54,21 +76,21 @@ Check: `python -m mas.models check qwen3-8b embed-nomic` (latency, structured ou
 ## 5. Town PC: services
 
 ```bash
-python -m mas.node --config configs/node/lab-pc-1.yaml         # node agent; install as a service
+python -m mas.lab start                                        # as built: lab run (§3.1)
 # Manual town start (development / single-town runs):
 python -m mas.town --config configs/towns/town-a.yaml
 # Desktop:
-cd apps/desktop && npm start -- --mode town
+cd apps/desktop && npm start -- --config configs/towns/town-a.yaml
 ```
-Windows: install node agent with NSSM or Task Scheduler at startup. Linux: systemd unit `mas-node.service` (template in `deploy/systemd/`).
+Start at login (optional): Windows Task Scheduler "At log on" running `python -m mas.lab start` in the project folder; Linux a desktop autostart entry or a systemd user unit with the same command. Planned, not built: a node agent (`python -m mas.node`) that lets the observer PC start and stop towns remotely.
 
 ## 6. Observer PC
 
 ```bash
-python -m mas.observer --config configs/observer/lab.yaml
-cd apps/desktop && npm start -- --mode observer
-python -m mas.experiments run configs/experiments/exp-connectivity.yaml
+python -m mas.lab start           # observer service from prototype/configs/lab-observer.yaml (as built)
+python -m mas.lab start --ui      # the same with the observer dashboard window
 ```
+The experiment runner (`python -m mas.experiments run`) starts towns on its own machine only; experiments across the lab PCs need the node agent.
 
 ## 7. Ports and firewall
 
@@ -86,7 +108,7 @@ Windows: `New-NetFirewallRule -DisplayName "MAS P2P" -Direction Inbound -Protoco
 
 ## 8. Pre-run checklist
 
-`python -m mas.experiments preflight configs/experiments/<id>.yaml` checks: all PCs reachable, node agents authenticated, model digests match, GPU free memory, disk space, clocks roughly in sync (for logs only), code commit identical on all PCs.
+As built: `python -m mas.lab doctor` on each PC (§3.1). Planned: `python -m mas.experiments preflight configs/experiments/<id>.yaml` checks: all PCs reachable, node agents authenticated, model digests match, GPU free memory, disk space, clocks roughly in sync (for logs only), code commit identical on all PCs.
 
 ## 9. Updating
 

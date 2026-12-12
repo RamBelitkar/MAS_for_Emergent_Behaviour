@@ -1,6 +1,6 @@
 # Fault Tolerance
 
-**Status:** Implemented for towns (M6); observer gap detection in M7
+**Status:** Implemented for towns (M6; offline-first operation, connectivity status and automatic service restart added for the lab PCs); observer gap detection in M7
 
 ## 1. Purpose and scope
 
@@ -66,6 +66,10 @@ Integration suite `tests/integration/faults/` with the fault-injection layer and
 - stop model server for 30 ticks;
 - stop observer for 200 ticks.
 Assertions: conservation across towns, exactly-once processing, no gaps in observer `town_sequence`, both sides of every cross-town transaction in the same final state.
+
+As built: `tests/integration/test_offline_recovery.py` kills town-b with SIGKILL at tick 70 (no final checkpoint, like a power cut) while three towns run, keeps it away while the others run at least 40 more ticks, and restarts it with `--resume`. Checked: the other towns keep running alone and log `network.partition_detected`; they see town-b connect again; town-b's log has no gap or duplicate sequence numbers and replays exactly; town-b catches up and all towns reach the last tick; every envelope queued for town-b while it was away is acknowledged. `prototype/tests/test_observer_link.py` covers the observer going away and coming back (exactly once across an observer restart).
+
+**What the operator sees.** The local API's `/status` carries `connectivity`: `mode` (`online`, `partial`, `offline`, `standalone`), `offline_since_tick`, `waiting` (`start_gate` or `round_barrier`), `catching_up`, per peer `state`, `remote_tick`, `pending` (unacknowledged envelopes), `last_seen_s`, `down_since_tick`, and for the observer link `state`, `delivered_seq`, `behind` (events not yet acknowledged) and `last_contact_s`. The desktop app turns this into the connection strip. When the town service process dies, the desktop app restarts it with `--resume` (at most 10 times an hour); `python -m mas.lab start --headless` does the same for a town without a screen.
 
 ## 9. Implementation notes
 

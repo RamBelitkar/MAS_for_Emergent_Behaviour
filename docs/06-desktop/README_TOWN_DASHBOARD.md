@@ -1,6 +1,6 @@
 # Town Dashboard
 
-**Status:** Implemented (M5; pixel town view added in M7, §8)
+**Status:** Implemented (M5; pixel town view added in M7, §8; connection strip and display mode for the lab PCs, §2.1)
 
 ## 1. Purpose and scope
 
@@ -11,7 +11,9 @@ The screen on each town PC: shows what is happening in that town right now and l
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ Ashford (town-a) · Run society-run-001 · Tick 412 · Day 17 evening · Winter  │
-│ ● Running   [Pause] [Stop]      Model: ● ok 1.8 s/decision   Peers: B ● C ○   │
+│ ● Running   [Pause] [Stop]      Model: ● ok 1.8 s/decision                   │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ ● Online: connected to Town B and Town C and the observer   [B ●] [C ●] [Obs]│
 ├───────────────────────────────┬──────────────────────────────────────────────┤
 │                               │ Agent list (sortable)                        │
 │        TOWN MAP (2D)          │ name · activity · location · food · wealth   │
@@ -26,6 +28,23 @@ The screen on each town PC: shows what is happening in that town right now and l
 │  content of selected tab                                                     │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
+
+### 2.1 Connection strip
+
+One line under the header, in both the pixel view and the dashboard, from `/status` → `connectivity` ([README_FAULT_TOLERANCE](../04-network/README_FAULT_TOLERANCE.md) §8). It says in plain words what the town is doing with the network and always that the town keeps running; on the right one chip per peer town (state, its tick, queued messages) and one for the observer (events still to send). Hidden for a town without peers or observer.
+
+| State | Strip says |
+|---|---|
+| start gate | ● Waiting for Town B and Town C to start. The run begins when every town is connected, or when the start window ends. |
+| online | ● Online: connected to Town B and Town C and the observer. All links up (· sending N saved messages while a backlog drains). |
+| partial | ● Town B not reachable: this town keeps running. N messages saved and sent automatically when the network is back. |
+| offline | ● Offline since tick 197: this town keeps running on its own. 14 messages and 654 observer events saved and sent automatically when the network is back. |
+| barrier | ● Waiting for Town C to finish round 12. |
+| catching up | ● Catching up with the other towns. Running at full speed until this town is level with the others. |
+
+Screenshots from a three-town run on one PC with town-b, town-c and the observer stopped and started again: [waiting](screenshots/13-conn-waiting.png), [online](screenshots/14-conn-online.png), [partial](screenshots/15-conn-partial.png), [offline](screenshots/16-conn-offline.png), [back online](screenshots/17-conn-back.png).
+
+**Display mode** (`--display`, used by `python -m mas.lab start` on a town PC): the window opens full screen on the pixel town view, the connection strip is larger, and the display does not go to sleep. Everything else is the same app; the operator can still switch to the dashboard.
 
 ## 3. Tabs
 

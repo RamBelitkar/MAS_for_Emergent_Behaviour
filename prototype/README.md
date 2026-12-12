@@ -39,7 +39,7 @@ From the repo root, with the project's virtual environment (`pip install -e '.[d
     --observer ws://127.0.0.1:8301 --observer-key ed25519:file:keys/observer.pub
 ```
 
-On a LAN, set `listen.host` in `configs/observer.yaml` and give each town `network.observer: {url, public_key}`. The observer only accepts towns listed under `towns:` with their public keys. Options: `python -m observer --db PATH --listen-port N --api-port N --rebuild --quiet`. On start, every output is recomputed from the stored events with the current detector version.
+For the lab PCs, `python -m mas.lab init` writes `configs/lab-observer.yaml` (LAN listen address, the towns' public keys) and `python -m mas.lab start` runs the observer from it (docs/07-operations/README_DEPLOYMENT.md §3.1). By hand: on a LAN, set `listen.host` in `configs/observer.yaml` and give each town `network.observer: {url, public_key}`. The observer only accepts towns listed under `towns:` with their public keys. Options: `python -m observer --db PATH --listen-port N --api-port N --rebuild --quiet`. On start, every output is recomputed from the stored events with the current detector version.
 
 ## Export, training and mitigation (M8)
 

@@ -173,6 +173,7 @@ class TownRuntime:
             None  # set by the observer link (README_MITIGATION_ENGINE)
         )
         self.last_tick_at = time.monotonic()
+        self.waiting: Literal["start_gate", "round_barrier"] | None = None  # shown by the local API
         # M7: observer link adds a state sample every ``sample_every`` ticks (town.state_sampled)
         self.sampler: Callable[[], Emitted] | None = None
         self.sample_every = 0
@@ -470,12 +471,56 @@ class TownRuntime:
             return [], [], items
         return self.net.prepare(outs, tick, self.writer.lamport), self.net.processed_rows(items, tick), items
 
+    def behind_peers(self) -> bool:
+        """True when a connected peer is more than one round ahead (``distributed.catch_up``)."""
+        if self.net is None or not self.cfg.distributed.catch_up:
+            return False
+        ahead = [t for t in self.net.peer_ticks().values() if t is not None]
+        return bool(ahead) and max(ahead) > self.tick + self.cfg.simulation.ticks_per_round
+
+    async def _start_gate(self, timeout: float) -> None:
+        """New run: wait until every peer is connected so the towns start together (lab start)."""
+        assert self.net is not None
+        started = time.monotonic()
+        self.waiting = "start_gate"
+        try:
+            await self._start_gate_loop(started, timeout)
+        finally:
+            self.waiting = None
+
+    async def _start_gate_loop(self, started: float, timeout: float) -> None:
+        assert self.net is not None
+        while not self._stop:
+            missing = sorted(t for t, link in self.net.status().items() if link.state != "connected")
+            if not missing:
+                return
+            waited = time.monotonic() - started
+            if waited > timeout:
+                self.alerts.append(
+                    Emitted(
+                        "sync.round_lagging",
+                        RoundLagging(round=0, waited_s=round(waited, 3), lagging_towns=missing),
+                        actor=TOWN,
+                        visibility="observer",
+                    )
+                )
+                return
+            await asyncio.sleep(0.2)
+
     async def _round_barrier(self) -> None:
         """``round_sync``: wait until connected neighbours reached this round end, or time out (§3)."""
         assert self.net is not None
         self.net.announce()
         started = time.monotonic()
         timeout = self.cfg.distributed.round_timeout_s
+        self.waiting = "round_barrier"
+        try:
+            await self._barrier_loop(started, timeout)
+        finally:
+            self.waiting = None
+
+    async def _barrier_loop(self, started: float, timeout: float) -> None:
+        assert self.net is not None
         while not self._stop:
             behind = sorted(t for t, rt in self.net.peer_ticks().items() if rt is None or rt < self.tick)
             if not behind:
@@ -795,6 +840,8 @@ class TownRuntime:
         if self.agent_runtime is not None and not self._described:
             self._pending += await self.agent_runtime.describe()
             self._described = True
+        if self.net is not None and self.tick == 0 and self.cfg.distributed.start_gate_s > 0:
+            await self._start_gate(self.cfg.distributed.start_gate_s)
         while not self._stop and (limit is None or self.tick < limit):
             await self._resume.wait()
             if self._stop:
@@ -812,6 +859,8 @@ class TownRuntime:
             await self.astep()
             self.last_tick_at = time.monotonic()
             wait = pace_ms / 1000 - (time.monotonic() - started)
+            if wait > 0 and self.behind_peers():
+                wait = 0.0  # catching up after a restart or a long disconnection
             await asyncio.sleep(max(0.0, wait))
         await self.astop("max_ticks reached" if not self._stop else "stop requested")
         return self.tick

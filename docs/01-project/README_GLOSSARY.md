@@ -69,6 +69,13 @@ One definition for every term used across the documentation. When another docume
 | **Inbox processed** | The record of envelopes a town has already applied (by sender and idempotency key), used to drop duplicates. |
 | **Discovery** | How a town finds the address of an allowed peer: a static URL in config, or mDNS on the LAN. Trust always comes from the pinned key. |
 | **Topology** | Which towns are allowed to talk to which. An experimental variable. |
+| **Offline-first** | A town never needs the network to run: with its peers or the observer unreachable it keeps ticking and keeps what it has to send (outbox, event log), which is sent automatically on reconnection. |
+| **Start gate** | At tick 0 of a new run a networked town waits until every peer is connected, at most `distributed.start_gate_s`, so towns on different PCs start together. |
+| **Catch-up** | A town more than one round behind a connected peer (after a crash and resume) runs without clock pacing until it is level (`distributed.catch_up`). |
+| **Connectivity** | The town's view of its links in the local API (`/status` → `connectivity`): `online`, `partial`, `offline` or `standalone`, with queued messages per peer and events not yet acknowledged by the observer. Shown as the connection strip on the town screen. |
+| **Lab file** | `configs/lab/lab.yaml`: the LAN address, port and public key of every town PC and the observer PC for one shared run; `python -m mas.lab init` writes it and derives every PC's config from it. |
+| **Lab bundle** | The folder `mas.lab init` writes for one PC (`keys/lab-bundles/<id>/`): that PC's private key and the generated configs, carried to the PC by USB stick and installed with `mas.lab install`. |
+| **Display mode** | The desktop app on a town PC's own screen (`--display`): full screen, pixel town view, larger connection strip, no display sleep. |
 
 ## 5. Research terms
 

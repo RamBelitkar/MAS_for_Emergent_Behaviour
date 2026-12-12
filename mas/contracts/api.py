@@ -22,6 +22,37 @@ class ModelHealth(Contract):
     invalid_output_rate: float | None = Field(default=None, ge=0, le=1)
 
 
+class PeerLinkView(Contract):
+    """One peer link as the town sees it (README_FAULT_TOLERANCE §8)."""
+
+    state: Literal["connected", "disconnected", "unknown"]
+    remote_tick: NonNegInt | None = None
+    pending: NonNegInt = 0  # envelopes to this peer waiting for an ack (sent on reconnect)
+    last_seen_s: float | None = Field(default=None, ge=0)
+    down_since_tick: NonNegInt | None = None
+
+
+class ObserverLinkView(Contract):
+    """The town's outgoing event push to the observer."""
+
+    state: Literal["connected", "disconnected"]
+    delivered_seq: NonNegInt = 0  # highest town_sequence the observer acknowledged
+    behind: NonNegInt = 0  # committed events the observer has not acknowledged yet
+    last_contact_s: float | None = Field(default=None, ge=0)
+    down_since_tick: NonNegInt | None = None
+
+
+class Connectivity(Contract):
+    """Whether the town is talking to the others. The town runs the same in every mode."""
+
+    mode: Literal["standalone", "online", "partial", "offline"]
+    offline_since_tick: NonNegInt | None = None  # all links down since this tick
+    waiting: Literal["start_gate", "round_barrier"] | None = None  # the clock is waiting for peers
+    catching_up: bool = False  # behind connected peers: running without clock pacing
+    peers: dict[TownId, PeerLinkView] = Field(default_factory=dict)
+    observer: ObserverLinkView | None = None
+
+
 class TownStatus(Contract):
     simulation_id: SimulationId | None = None
     town_id: TownId
@@ -43,6 +74,7 @@ class TownStatus(Contract):
     seconds_since_tick: float | None = None
     outbox: NonNegInt = 0
     agent_kind: str | None = None
+    connectivity: Connectivity | None = None
 
 
 class AgentSummary(Contract):

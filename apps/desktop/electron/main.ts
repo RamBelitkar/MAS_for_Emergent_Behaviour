@@ -1,6 +1,6 @@
 // Electron main process: window, tray, service supervisor, IPC (README_ELECTRON_APP §4-6).
 // Holds no simulation state; every number on screen comes from the local town service.
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerSaveBlocker, session, shell, Tray } from "electron";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ApiPath, CH, ControlArgs, QuitArgs } from "./ipc";
@@ -14,6 +14,9 @@ function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
+const flag = (name: string) => process.argv.includes(`--${name}`);
+// --display: the town PC's own screen (python -m mas.lab start): full screen, pixel view, no sleep
+const DISPLAY = flag("display");
 
 function loadSettings(): Settings {
   const repo = resolve(arg("repo") ?? join(__dirname, "../../../.."));
@@ -28,6 +31,10 @@ function loadSettings(): Settings {
     apiPort: Number(arg("api-port") ?? saved.apiPort ?? 8101),
     keepRunningOnClose: saved.keepRunningOnClose ?? true,
     extraArgs: saved.extraArgs ?? [],
+    network: flag("network") || (saved.network ?? false),
+    runId: arg("run-id") ?? saved.runId,
+    autostart: flag("autostart") || (saved.autostart ?? false),
+    autoRestart: saved.autoRestart ?? true,
   };
 }
 
@@ -56,6 +63,8 @@ function createWindow(): void {
     minHeight: 800,
     title: "MAS town",
     show: false,
+    fullscreen: DISPLAY,
+    autoHideMenuBar: DISPLAY,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -118,7 +127,7 @@ function registerIpc(): void {
   });
   // The renderer opens the live stream itself (CSP allows only ws://127.0.0.1:*).
   ipcMain.handle(CH.streamInfo, () => ({ url: `ws://127.0.0.1:${service.port}/stream?token=${encodeURIComponent(service.token)}` }));
-  ipcMain.handle(CH.appInfo, () => ({ mode: "town", service: service.state, config: loadSettings().config }));
+  ipcMain.handle(CH.appInfo, () => ({ mode: "town", service: service.state, config: loadSettings().config, display: DISPLAY }));
   ipcMain.handle(CH.appRestart, async () => { await service.start(); return service.state; });
   ipcMain.handle(CH.appQuit, async (_e, raw: unknown) => {
     const { stopTown } = QuitArgs.parse(raw);
@@ -149,6 +158,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     createTray();
     createWindow();
+    if (DISPLAY) powerSaveBlocker.start("prevent-display-sleep");
     await service.ensure();
     setInterval(() => void service.poll(), 3000);
   });

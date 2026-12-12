@@ -6,15 +6,18 @@ Descriptive local state only. Secret ballots show tallies, never who voted what.
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any
+from typing import Any, Literal
 
 from mas.contracts.api import (
     AgentDetail,
     AgentSummary,
+    Connectivity,
     InstitutionView,
     LocalMetrics,
     LocationView,
     NodeView,
+    ObserverLinkView,
+    PeerLinkView,
     TownStatus,
     WorldView,
 )
@@ -219,16 +222,56 @@ def local_metrics(rt: TownRuntime) -> LocalMetrics:
     )
 
 
-def status(rt: TownRuntime, *, seconds_since_tick: float | None, max_ticks: int | None) -> TownStatus:
+def connectivity(rt: TownRuntime, observer: ObserverLinkView | None) -> Connectivity:
+    """Online, partial, offline or standalone. The run itself does not depend on it (offline-first)."""
+    links: dict[str, PeerLinkView] = {}
+    if rt.net is not None:
+        for t, link in rt.net.status().items():
+            links[t] = PeerLinkView(
+                state=link.state,
+                remote_tick=link.remote_tick,
+                pending=link.outbox,
+                last_seen_s=link.last_seen_s,
+                down_since_tick=link.down_since_tick,
+            )
+    states = [p.state == "connected" for p in links.values()]
+    if observer is not None:
+        states.append(observer.state == "connected")
+    if not states:
+        return Connectivity(mode="standalone")
+    catching_up = rt.behind_peers()
+    mode: Literal["online", "partial", "offline"] = (
+        "online" if all(states) else "offline" if not any(states) else "partial"
+    )
+    since = None
+    if mode == "offline":
+        downs = [p.down_since_tick for p in links.values() if p.down_since_tick is not None]
+        if observer is not None and observer.down_since_tick is not None:
+            downs.append(observer.down_since_tick)
+        since = max(downs) if downs else rt.tick
+    return Connectivity(
+        mode=mode,
+        offline_since_tick=since,
+        waiting=rt.waiting,
+        catching_up=catching_up,
+        peers=links,
+        observer=observer,
+    )
+
+
+def status(
+    rt: TownRuntime,
+    *,
+    seconds_since_tick: float | None,
+    max_ticks: int | None,
+    observer: ObserverLinkView | None = None,
+) -> TownStatus:
     st = rt.engine.state
     cfg = rt.cfg
     tpd = cfg.simulation.ticks_per_day
-    peers: dict[str, Any] = {}
-    outbox = 0
-    if rt.net is not None:
-        for t, link in rt.net.status().items():
-            peers[t] = link.state
-            outbox += link.outbox
+    conn = connectivity(rt, observer)
+    peers: dict[str, Any] = {t: p.state for t, p in conn.peers.items()}
+    outbox = sum(p.pending for p in conn.peers.values())
     return TownStatus(
         simulation_id=rt.simulation_id or None,
         town_id=rt.town_id,
@@ -248,5 +291,6 @@ def status(rt: TownRuntime, *, seconds_since_tick: float | None, max_ticks: int 
         max_ticks=max_ticks if max_ticks is not None else cfg.simulation.max_ticks,
         seconds_since_tick=seconds_since_tick,
         outbox=outbox,
+        connectivity=conn,
         agent_kind=cfg.population.agent_kind,
     )

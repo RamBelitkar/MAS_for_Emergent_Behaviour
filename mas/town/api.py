@@ -55,9 +55,15 @@ def create_app(service: TownService) -> FastAPI:
     def _since_tick() -> float | None:
         return round(time.monotonic() - rt.last_tick_at, 1) if rt.run_state == "running" else None
 
+    def _status() -> TownStatus:
+        observer = service.observer_view() if service.observer_view is not None else None
+        return views.status(
+            rt, seconds_since_tick=_since_tick(), max_ticks=service.max_ticks, observer=observer
+        )
+
     @app.get("/status", dependencies=[Depends(auth)])
     async def get_status() -> TownStatus:
-        return views.status(rt, seconds_since_tick=_since_tick(), max_ticks=service.max_ticks)
+        return _status()
 
     @app.get("/health", dependencies=[Depends(auth)])
     async def get_health() -> dict[str, Any]:
@@ -83,7 +89,7 @@ def create_app(service: TownService) -> FastAPI:
             await service.stop(reason or "operator stop")
         else:
             raise HTTPException(404, f"unknown command {action}")
-        return views.status(rt, seconds_since_tick=_since_tick(), max_ticks=service.max_ticks)
+        return _status()
 
     @app.get("/agents", dependencies=[Depends(auth)])
     async def get_agents() -> list[AgentSummary]:
@@ -132,17 +138,17 @@ def create_app(service: TownService) -> FastAPI:
         await ws.accept()
         q = service.subscribe()
         try:
-            status = views.status(rt, seconds_since_tick=_since_tick(), max_ticks=service.max_ticks)
+            status = _status()
             await ws.send_json({"kind": "status", "tick": rt.tick, "data": status.model_dump(mode="json")})
             while True:
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=1.0)
                 except TimeoutError:
-                    status = views.status(rt, seconds_since_tick=_since_tick(), max_ticks=service.max_ticks)
+                    status = _status()
                     msg = {"kind": "status", "tick": rt.tick, "data": status.model_dump(mode="json")}
                 await ws.send_json(msg)
                 if msg["kind"] == "delta":  # follow each tick's delta with fresh status
-                    status = views.status(rt, seconds_since_tick=_since_tick(), max_ticks=service.max_ticks)
+                    status = _status()
                     await ws.send_json(
                         {"kind": "status", "tick": rt.tick, "data": status.model_dump(mode="json")}
                     )

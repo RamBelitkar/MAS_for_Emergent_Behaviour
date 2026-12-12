@@ -14,9 +14,10 @@ import contextlib
 import os
 import secrets
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
+from mas.contracts.api import ObserverLinkView
 from mas.contracts.events import EventEnvelope
 from mas.contracts.events.catalogue import RunControl, TownStalled
 from mas.contracts.events.emitted import Emitted
@@ -51,6 +52,8 @@ class TownService:
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
         self._parent = os.getppid()
         self.error: str | None = None
+        # set by the observer link when there is one; read by the local API (connectivity banner)
+        self.observer_view: Callable[[], ObserverLinkView] | None = None
         rt.on_commit.append(self._on_commit)
         if net is not None:
             rt.attach_net(net)
