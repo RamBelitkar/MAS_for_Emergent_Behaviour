@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import type { ServiceState } from "./ipc";
 
 export type Settings = {
@@ -17,7 +17,14 @@ export type Settings = {
   apiPort: number;
   keepRunningOnClose: boolean;
   extraArgs: string[];
+  network?: boolean; // connect to peer towns (--network)
+  runId?: string; // simulation id for a new run (lab runs share one)
+  autostart?: boolean; // start the run as soon as the service is up
+  autoRestart?: boolean; // restart a crashed service; it resumes from its last checkpoint
 };
+
+const RESTART_WINDOW_MS = 3_600_000;
+const MAX_RESTARTS = 10;
 
 type Session = { pid: number; port: number; token: string; config: string };
 
@@ -25,6 +32,8 @@ export class TownService {
   state: ServiceState;
   private session: Session | null = null;
   private listeners: ((s: ServiceState) => void)[] = [];
+  private restarts: number[] = [];
+  private restarting = false;
 
   constructor(private settings: Settings, private dataDir: string) {
     this.state = { state: "stopped", logTail: [], apiPort: settings.apiPort };
@@ -82,8 +91,13 @@ export class TownService {
     const out = openSync(this.logFile, "a");
     const args = ["-m", "mas.town", "--config", this.settings.config, "--serve", "--api-port", String(this.settings.apiPort)];
     const db = this.settings.db;
-    if (db && existsSync(db)) args.push("--db", db, "--resume");
-    else if (db) args.push("--db", db);
+    const dbPath = db ? (isAbsolute(db) ? db : join(this.settings.repo, db)) : undefined; // relative to the repo (cwd)
+    const resume = dbPath !== undefined && existsSync(dbPath);
+    if (db) args.push("--db", db);
+    if (resume) args.push("--resume");
+    if (this.settings.network) args.push("--network");
+    if (this.settings.runId && !resume) args.push("--run-id", this.settings.runId);
+    if (this.settings.autostart) args.push("--autostart");
     args.push(...this.settings.extraArgs);
     this.set({ state: "starting", message: `starting ${this.settings.python} ${args.join(" ")}` });
     const child = spawn(this.settings.python, args, {
@@ -112,12 +126,37 @@ export class TownService {
     });
   }
 
-  /** Watch the service; a crash shows the error banner with the last log lines. */
+  private processAlive(): boolean {
+    if (!this.session || this.session.pid <= 0) return false;
+    try { process.kill(this.session.pid, 0); return true; } catch { return false; }
+  }
+
+  /** Watch the service. A crashed service is restarted (it resumes from its last checkpoint and
+   *  catches up with the other towns); a service that is alive but slow only shows the banner. */
   async poll(): Promise<void> {
-    if (this.state.state === "starting" || this.session === null) return;
+    if (this.state.state === "starting" || this.session === null || this.restarting) return;
     const ok = await this.alive();
-    if (!ok && this.state.state !== "error") this.set({ state: "error", message: "the town service stopped answering", logTail: this.logTail() });
-    else if (ok && this.state.state === "error") this.set({ state: "ready", message: undefined });
+    if (ok) {
+      if (this.state.state === "error") this.set({ state: "ready", message: undefined });
+      return;
+    }
+    if (this.settings.autoRestart !== false && !this.processAlive()) {
+      const now = Date.now();
+      this.restarts = this.restarts.filter((t) => now - t < RESTART_WINDOW_MS);
+      if (this.restarts.length < MAX_RESTARTS) {
+        this.restarts.push(now);
+        this.restarting = true;
+        this.set({ state: "error", message: "the town service stopped; restarting it (it resumes where it left off)", logTail: this.logTail(), restarts: this.restarts.length });
+        rmSync(this.sessionFile, { force: true });
+        this.session = null;
+        try { await this.start(); } finally { this.restarting = false; }
+        this.set({ restarts: this.restarts.length });
+        return;
+      }
+      this.set({ state: "error", message: `the town service crashed ${MAX_RESTARTS} times in an hour; not restarting it again`, logTail: this.logTail() });
+      return;
+    }
+    if (this.state.state !== "error") this.set({ state: "error", message: "the town service stopped answering", logTail: this.logTail() });
   }
 
   async stopTown(): Promise<void> {

@@ -3,11 +3,25 @@
 export type AgentKind = string | null;
 export type AgentsActive = number;
 export type AgentsTotal = number;
+export type CatchingUp = boolean;
+export type Mode = "standalone" | "online" | "partial" | "offline";
+export type Behind = number;
+export type DeliveredSeq = number;
+export type DownSinceTick = number | null;
+export type LastContactS = number | null;
+export type State = "connected" | "disconnected";
+export type OfflineSinceTick = number | null;
+export type DownSinceTick1 = number | null;
+export type LastSeenS = number | null;
+export type Pending = number;
+export type RemoteTick = number | null;
+export type State1 = "connected" | "disconnected" | "unknown";
+export type Waiting = ("start_gate" | "round_barrier") | null;
 export type Day = number | null;
 export type DecisionsInFlight = number;
 export type DisplayName = string | null;
 export type MaxTicks = number | null;
-export type Mode = "research" | "debug";
+export type Mode1 = "research" | "debug";
 export type InvalidOutputRate = number | null;
 export type MedianLatencyMs = number | null;
 export type Ok = boolean;
@@ -16,7 +30,7 @@ export type Round = number;
 export type Season = string | null;
 export type SecondsSinceTick = number | null;
 export type SimulationId = string | null;
-export type State = "created" | "running" | "paused" | "stopping" | "stopped" | "failed";
+export type State2 = "created" | "running" | "paused" | "stopping" | "stopped" | "failed";
 export type Tick = number;
 export type TimeOfDay = string | null;
 export type TownId = string;
@@ -26,23 +40,61 @@ export interface TownStatus {
   agent_kind?: AgentKind;
   agents_active: AgentsActive;
   agents_total: AgentsTotal;
+  connectivity?: Connectivity | null;
   day?: Day;
   decisions_in_flight?: DecisionsInFlight;
   display_name?: DisplayName;
   max_ticks?: MaxTicks;
-  mode?: Mode;
+  mode?: Mode1;
   models?: Models;
   outbox?: Outbox;
-  peers?: Peers;
+  peers?: Peers1;
   round: Round;
   season?: Season;
   seconds_since_tick?: SecondsSinceTick;
   simulation_id?: SimulationId;
-  state: State;
+  state: State2;
   tick: Tick;
   time_of_day?: TimeOfDay;
   town_id: TownId;
   weather?: Weather;
+}
+/**
+ * Whether the town is talking to the others. The town runs the same in every mode.
+ */
+export interface Connectivity {
+  catching_up?: CatchingUp;
+  mode: Mode;
+  observer?: ObserverLinkView | null;
+  offline_since_tick?: OfflineSinceTick;
+  peers?: Peers;
+  waiting?: Waiting;
+}
+/**
+ * The town's outgoing event push to the observer.
+ */
+export interface ObserverLinkView {
+  behind?: Behind;
+  delivered_seq?: DeliveredSeq;
+  down_since_tick?: DownSinceTick;
+  last_contact_s?: LastContactS;
+  state: State;
+}
+export interface Peers {
+  [k: string]: PeerLinkView;
+}
+/**
+ * One peer link as the town sees it (README_FAULT_TOLERANCE §8).
+ *
+ * This interface was referenced by `Peers`'s JSON-Schema definition
+ * via the `patternProperty` "^town-[a-z0-9]+(?:-[a-z0-9]+)*$".
+ */
+export interface PeerLinkView {
+  down_since_tick?: DownSinceTick1;
+  last_seen_s?: LastSeenS;
+  pending?: Pending;
+  remote_tick?: RemoteTick;
+  state: State1;
 }
 export interface Models {
   [k: string]: ModelHealth;
@@ -52,9 +104,9 @@ export interface ModelHealth {
   median_latency_ms?: MedianLatencyMs;
   ok: Ok;
 }
-export interface Peers {
+export interface Peers1 {
   /**
-   * This interface was referenced by `Peers`'s JSON-Schema definition
+   * This interface was referenced by `Peers1`'s JSON-Schema definition
    * via the `patternProperty` "^town-[a-z0-9]+(?:-[a-z0-9]+)*$".
    */
   [k: string]: "connected" | "disconnected" | "unknown";

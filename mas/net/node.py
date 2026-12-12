@@ -65,6 +65,7 @@ from mas.storage.store import NetStore, OutboxRow, ProcessedRow, TownStore
 NET = Actor(kind="network")
 MISSED_HEARTBEATS = 3
 STOP_TIMEOUT_S = 5.0
+DIAL_MAX_S = 10.0
 
 
 @dataclass
@@ -83,6 +84,7 @@ class Peer:
     retry: dict[str, tuple[int, float]] = field(default_factory=dict)  # envelope id -> (attempt, next)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     resent_on_connect: int = 0
+    down_since_tick: int | None = None
 
 
 @dataclass
@@ -331,6 +333,7 @@ class NetNode:
 
     def status(self) -> dict[str, LinkStatus]:
         tick = self.tick()
+        now = time.monotonic()
         return {
             t: LinkStatus(
                 town_id=t,
@@ -338,6 +341,8 @@ class NetNode:
                 since_tick=tick,
                 remote_tick=p.remote_tick,
                 outbox=self.store.pending_count(t),
+                last_seen_s=round(now - p.last_seen, 1) if p.ever_connected else None,
+                down_since_tick=None if p.connected else p.down_since_tick,
             )
             for t, p in sorted(self.peers.items())
         }
@@ -521,7 +526,8 @@ class NetNode:
             if self._closing:
                 return
             await asyncio.sleep(backoff)
-            backoff = min(self.net.retry.max_s, backoff * 2)
+            # a peer PC that rebooted is found again within DIAL_MAX_S, however long it was away
+            backoff = min(self.net.retry.max_s, DIAL_MAX_S, backoff * 2)
 
     async def _accept(self, ws: ServerConnection) -> None:
         with contextlib.suppress(WebSocketException, OSError):
@@ -599,6 +605,7 @@ class NetNode:
     def _up(self, peer: Peer) -> None:
         peer.connected = True
         peer.ever_connected = True
+        peer.down_since_tick = None
         peer.last_seen = time.monotonic()
         peer.retry.clear()  # resend everything unacked now (sync on connect)
         peer.resent_on_connect = self.store.pending_count(peer.town_id)
@@ -613,6 +620,7 @@ class NetNode:
             return
         peer.connected = False
         peer.ws = None
+        peer.down_since_tick = self.tick()
         self._links.append((peer.town_id, False))
         lost = sorted(t for t, p in self.peers.items() if not p.connected and p.ever_connected)
         self._events.append(

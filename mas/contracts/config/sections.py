@@ -682,6 +682,10 @@ class ControllerLink(Contract):
 class DistributedSection(Contract):
     time_mode: Literal["independent", "round_sync", "lockstep_global"] = "round_sync"
     round_timeout_s: PosInt = 120
+    # a new run waits at tick 0 until every peer is connected, at most this long (0 = start at once)
+    start_gate_s: NonNegInt = 0
+    # a town behind its connected peers by more than one round skips the clock pacing until it is level
+    catch_up: bool = True
     controller: ControllerLink | None = None
     public_news: list[str] = Field(
         default_factory=lambda: ["institution.founded", "governance.rule_enacted", "economy.order_filled"]

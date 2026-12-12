@@ -25,6 +25,7 @@ import contextlib
 import json
 import logging
 import secrets
+import time
 from pathlib import Path
 from typing import Any
 
@@ -32,11 +33,13 @@ from nacl.signing import VerifyKey
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from mas.contracts.api import ObserverLinkView
 from mas.net.signing import Signer, canonical, verify
 from mas.town.runtime import TownRuntime
 from mas.town.sample import sample
 
 PROTOCOL = 1
+MAX_RETRY_S = 10.0
 log = logging.getLogger(__name__)
 
 
@@ -70,6 +73,8 @@ class ObserverLink:
         self.retry_s = retry_s
         self.acked = 0
         self.connected = False
+        self.last_contact: float | None = None  # monotonic time of the last frame from the observer
+        self.down_since_tick: int | None = rt.tick  # not connected yet
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._map_sent = False
@@ -123,15 +128,32 @@ class ObserverLink:
             self._wake.set()
             await asyncio.sleep(0.05)
 
+    def view(self) -> ObserverLinkView:
+        """Link state for the local API: the town keeps running and keeps its events either way."""
+        last = self.rt.store.last_sequence()
+        contact = self.last_contact
+        return ObserverLinkView(
+            state="connected" if self.connected else "disconnected",
+            delivered_seq=self.acked,
+            behind=max(0, last - self.acked),
+            last_contact_s=None if contact is None else round(time.monotonic() - contact, 1),
+            down_since_tick=None if self.connected else self.down_since_tick,
+        )
+
     async def _loop(self) -> None:
+        delay = self.retry_s
         while True:
             try:
                 async with connect(self.url, open_timeout=5, max_size=1 << 24) as ws:
                     await self._session(ws)
             except (OSError, TimeoutError, WebSocketException, ValueError) as exc:
                 log.info("observer link: %s", exc)
+            if self.connected or self.down_since_tick is None:
+                self.down_since_tick = self.rt.tick
+                delay = self.retry_s
             self.connected = False
-            await asyncio.sleep(self.retry_s)
+            await asyncio.sleep(delay)
+            delay = min(MAX_RETRY_S, delay * 2)  # observer away for long: retry every 10 s
 
     async def _session(self, ws: Any) -> None:
         rt = self.rt
@@ -164,6 +186,8 @@ class ObserverLink:
             raise ValueError("observer welcome not valid (wrong key or replay)")
         self.acked = int(welcome.get("last_seq", 0))
         self.connected = True
+        self.down_since_tick = None
+        self.last_contact = time.monotonic()
         sent = self.acked
         reader = asyncio.create_task(self._acks(ws))
         try:
@@ -204,6 +228,7 @@ class ObserverLink:
 
     async def _acks(self, ws: Any) -> None:
         async for raw in ws:
+            self.last_contact = time.monotonic()
             msg = json.loads(raw)
             if msg.get("kind") == "ack":
                 self.acked = max(self.acked, int(msg["seq"]))

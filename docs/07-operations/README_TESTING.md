@@ -69,9 +69,12 @@ pytest -m distributed                   # multi-town and faults
 pytest -m scenarios                     # calibration scenarios
 pytest -m llm -s tests/integration/test_llm_live.py   # on a GPU PC with Ollama
 pytest -m distributed tests/integration/test_experiment_harness.py   # M8: mini experiment end to end
+pytest -m distributed tests/integration/test_offline_recovery.py     # a town killed mid-run resumes and catches up
 cd apps/desktop && npm test && npm run e2e
 ```
 M8 tests: `tests/unit/experiments/` (statistics against known values, review rules, manifest validation), `tests/unit/town/test_mitigation.py` (intervention accept/reject, replay of applied interventions), `prototype/tests/test_observer_export.py` (export, verify, re-import gives identical metrics), `prototype/tests/test_observer_mitigation.py` (policy triggers, cooldown, off by default) and the calibration suite, which now plants a conformity cascade and a polarised town next to two belief controls.
+
+Lab PCs: `tests/unit/lab/test_lab.py` (lab file and derived configs resolve, bundles hold only their own private key with mode 600, install refuses to replace a different key, role detection, doctor treats absent peers as warnings and a wrong key as a failure, a town resumes when its database exists, connectivity modes) and `tests/integration/test_offline_recovery.py` ([README_FAULT_TOLERANCE](../04-network/README_FAULT_TOLERANCE.md) §8).
 
 A local `scripts/check.sh` runs ruff, mypy, pytest (default markers) and renderer tests — the bar for merging.
 

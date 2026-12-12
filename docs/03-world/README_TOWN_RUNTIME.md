@@ -13,6 +13,7 @@ python -m mas.town --config configs/towns/town-a.yaml            # headless
 python -m mas.town --config ... --resume                          # continue after a stop or crash
 python -m mas.town --config ... --verify                          # replay the stored run and compare
 #   --db PATH (default town.storage.path)  --max-ticks N  --tick-ms MS  --run-id ID  --set key=value
+#   --network (peer links and observer from the config; offline-first, see README_DISTRIBUTED_ARCHITECTURE §3)
 #   --experiment EXP:COND:REPEAT  --manifest FILE   (M8: tag every event with the experiment ref and
 #     emit run.started with manifest/config hashes; normally passed by `python -m mas.experiments run`)
 ```

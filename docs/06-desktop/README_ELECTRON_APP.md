@@ -65,6 +65,8 @@ new BrowserWindow({
 - On start: find Python (configured path or bundled venv), spawn service, poll `/status` until ready (timeout 30 s), show errors with log tail.
 - On window close: ask "Keep the town running in the background?" (default yes for research mode). The service keeps running; the tray icon shows status. Re-opening reconnects.
 - On app quit with "stop town": call `/control/stop`, wait for `stopped`, then exit.
+- If the service process dies, the app restarts it with `--resume` (it continues the same run from its last checkpoint and catches up with the other towns); at most 10 restarts an hour, after which the error banner stays with the log tail. A service that is alive but not answering only shows the banner. Setting `autoRestart: false` turns this off.
+- Command-line flags (used by `python -m mas.lab start`): `--config`, `--db`, `--repo`, `--python`, `--api-port`, `--network`, `--run-id` (for a new database only), `--autostart`, `--display` (full screen, pixel view, no display sleep).
 
 ## 7. Packaging
 
@@ -76,7 +78,8 @@ new BrowserWindow({
 Stored in the user data folder (not in the repo):
 ```jsonc
 { "mode": "town", "python": "C:/mas/.venv/Scripts/python.exe", "config": "C:/mas/configs/towns/town-a.yaml",
-  "keepRunningOnClose": true, "theme": "light" }
+  "keepRunningOnClose": true, "theme": "light",
+  "network": true, "runId": "society-run-100-lab", "autostart": true, "autoRestart": true }
 ```
 
 ## 9. Implementation notes

@@ -69,3 +69,13 @@ tr.selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--accent);
 .timeline-row:hover { background: var(--hover); }
 .timeline-row.selected { background: var(--hover); }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); }
+
+/* Connection strip (README_TOWN_DASHBOARD §2.1): the town runs the same online or offline */
+.conn { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); background: var(--surface); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); flex-wrap: wrap; }
+.conn-good { box-shadow: inset 4px 0 0 var(--status-good); }
+.conn-warning { box-shadow: inset 4px 0 0 var(--status-warning); }
+.conn-neutral { box-shadow: inset 4px 0 0 var(--status-neutral); }
+.conn-critical { box-shadow: inset 4px 0 0 var(--status-critical); }
+.conn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-sm); white-space: nowrap; }
+.conn-large { font-size: var(--fs-md); padding: var(--sp-3) var(--sp-4); }
+.conn-large .dot { width: 10px; height: 10px; }

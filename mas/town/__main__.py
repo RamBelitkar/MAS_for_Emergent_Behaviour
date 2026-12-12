@@ -221,6 +221,7 @@ async def _service(rt: TownRuntime, args: argparse.Namespace) -> int:
                 rt, args.observer, args.observer_key, base=Path.cwd(), sample_every=args.sample_every
             )
             link.start()
+            service.observer_view = link.view
             if not args.quiet:
                 print(f"{cfg.town.town_id}: pushing events to the observer at {args.observer}", flush=True)
         server = None

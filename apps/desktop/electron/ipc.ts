@@ -33,4 +33,5 @@ export type ServiceState = {
   message?: string;
   logTail: string[];
   apiPort: number;
+  restarts?: number; // automatic restarts of a crashed town service (it resumes from its checkpoint)
 };

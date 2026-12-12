@@ -142,3 +142,5 @@ class LinkStatus(Contract):
     since_tick: NonNegInt = 0
     remote_tick: NonNegInt | None = None
     outbox: NonNegInt = 0
+    last_seen_s: float | None = Field(default=None, ge=0)  # seconds since the last frame from the peer
+    down_since_tick: NonNegInt | None = None  # this town's tick when the link went down

@@ -1,6 +1,6 @@
 # Distributed Architecture
 
-**Status:** In progress (M6: towns as separate processes linked peer to peer, `round_sync` barrier, topologies; run controller in M8)
+**Status:** In progress (M6: towns as separate processes linked peer to peer, `round_sync` barrier, topologies; offline-first start gate, catch-up and `mas.lab` multi-PC setup; the node agent / run controller across PCs is not built)
 
 ## 1. Purpose and scope
 
@@ -34,6 +34,13 @@ In `round_sync` a slow town delays others by at most one round. If a town misses
 
 Cross-town messages are delivered at the receiver's tick `>= sender_tick + delay` mapped onto the receiver's clock: `deliver_at = max(receiver_tick + 1, sender_tick + delay)`.
 
+**Offline-first (as built).** A town never needs the network to run. The `round_sync` barrier waits only for peers that are *connected*; a peer that disconnects (cable, Wi-Fi, PC crash, reboot) drops out of the barrier at once, and the town keeps ticking on its own. Everything addressed to other towns stays in the durable outbox and everything for the observer stays in the event log; both are sent automatically on reconnection (outbox resend on link up; the observer resumes from its last acknowledged `town_sequence`). Two additions make this smooth on real PCs:
+- **Start gate** (`distributed.start_gate_s`, set to 600 by `mas.lab init`): a *new* run waits at tick 0 until every peer is connected, at most that long, so the towns start together whatever order the PCs are switched on in. A timeout is logged as `sync.round_lagging` with `round: 0`.
+- **Catch-up** (`distributed.catch_up`, default on): a town more than one round behind a connected peer, e.g. after a crash and `--resume`, skips the clock pacing (`tick_ms`) until it is level. The towns ahead wait for it at their next barrier for at most `round_timeout_s`.
+- A lost peer is redialled with exponential backoff capped at 10 s, so a PC that comes back is found again within seconds however long it was away.
+
+The town screen shows which of these states the town is in (connection strip, [README_TOWN_DASHBOARD](../06-desktop/README_TOWN_DASHBOARD.md) §2.1).
+
 ## 4. Starting a distributed run
 
 1. Operator runs `python -m mas.experiments run exp.yaml --condition connected --repeat 1` on the observer PC.
@@ -45,6 +52,8 @@ Cross-town messages are delivered at the receiver's tick `>= sender_tick + delay
 7. At the end (max ticks or stop), runner sends `stop`, waits for final checkpoints, collects artefacts (DB copies, logs) into `runs/<simulation_id>/`.
 
 For development, `python -m mas.dev up --towns 3` starts three towns + observer on one machine with different ports.
+
+As built (lab PCs, no node agent yet): `python -m mas.lab` replaces steps 1–6 for one shared run. `init` on one PC writes the lab file and every PC's config and key bundle; on each PC `install`, `doctor` and `start` (the town screen in display mode, or `--headless`). Start order does not matter (start gate), and a PC that restarts resumes the same run ([README_DEPLOYMENT](../07-operations/README_DEPLOYMENT.md) §3). Experiment conditions and repeats across PCs still need the node agent; the experiment runner drives towns on one machine.
 
 ## 5. What crosses the network
 
@@ -76,6 +85,8 @@ Agents' private state, memories and prompts never cross between towns.
 distributed:
   time_mode: round_sync           # round length: simulation.ticks_per_round
   round_timeout_s: 120
+  start_gate_s: 0                 # new run: wait at tick 0 for all peers, at most this long (mas.lab sets 600)
+  catch_up: true                  # behind a connected peer by > 1 round: skip clock pacing until level
   controller: { url: wss://192.168.1.20:8401, public_key: "ed25519:..." }
   public_news: [institution.founded, governance.rule_enacted, economy.order_filled]
 node_agent:
