@@ -11,7 +11,10 @@ experiment:
       overrides: { network.topology: none }
     - id: connected
       overrides: { network.topology: full_mesh }
-  repeats: 2
+  repeats: 3
   seeds: { strategy: sequential, start: 1000 }
   max_ticks: 200
   primary_metrics: [cross_town_tie_share]
+  # manipulation check: did the towns hear from each other at all? (added after the M8 pilot showed
+  # that mock agents never form direct cross-town ties; see docs/experiments/dev-smoke.md)
+  secondary_metrics: [cross_town_messages]

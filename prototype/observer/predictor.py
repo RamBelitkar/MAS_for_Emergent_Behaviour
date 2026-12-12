@@ -8,7 +8,9 @@ caught (with lead time), false alarm, or missed.
 
 from __future__ import annotations
 
+import json
 import math
+from pathlib import Path
 from typing import Any
 
 from .society import AgentView, Society
@@ -75,10 +77,10 @@ WEIGHTS = {
 MODEL_ID = "logit-1"
 
 
-def heuristic_risk(f: dict[str, float], horizon: int) -> float:
+def heuristic_risk(f: dict[str, float], horizon: int, weights: dict[str, float] | None = None) -> float:
     """Risk that the agent goes down within ``horizon`` ticks: logistic in health, the health
     trend over the horizon, an empty food stock, hunger and thefts suffered (prototype idea)."""
-    w = WEIGHTS
+    w = weights or WEIGHTS
     z = (
         w["bias"]
         + w["health"] * f["health"]
@@ -91,10 +93,21 @@ def heuristic_risk(f: dict[str, float], horizon: int) -> float:
     return 1 / (1 + math.exp(-max(-30.0, min(30.0, z))))
 
 
+def load_model(path: Path | str) -> dict[str, Any]:
+    """A model file written by ``python -m observer train`` (README_PREDICTION_ENGINE §6)."""
+    model: dict[str, Any] = json.loads(Path(path).read_text())
+    missing = {"bias", *WEIGHTS} - set(model.get("weights", {}))
+    if model.get("kind") != "logistic" or missing:
+        raise ValueError(f"{path}: not a logistic agent_down model (missing {sorted(missing)})")
+    return model
+
+
 class Predictor:
-    def __init__(self, horizon: int, alarm: float) -> None:
+    def __init__(self, horizon: int, alarm: float, model: dict[str, Any] | None = None) -> None:
         self.horizon = horizon
         self.alarm = alarm
+        self.weights: dict[str, float] = dict(model["weights"]) if model else dict(WEIGHTS)
+        self.model_id: str = str(model["model_id"]) if model else MODEL_ID
         self.warnings: dict[str, dict[str, Any]] = {}
         self.score: dict[str, Any] = {"tp": 0, "fp": 0, "fn": 0, "lead_times": []}
         self.risks: dict[str, dict[str, Any]] = {}
@@ -106,7 +119,7 @@ class Predictor:
             if len(a.history) < 2:
                 continue
             f = features(s, a, lo, tick)
-            risk = heuristic_risk(f, self.horizon)
+            risk = heuristic_risk(f, self.horizon, self.weights)
             self.risks[a.agent_id] = {
                 "risk": round(risk, 3),
                 "town": town,
@@ -129,7 +142,7 @@ class Predictor:
                         "scope": {"agent_id": a.agent_id, "town_id": town},
                         "probability": round(risk, 3),
                         "horizon_ticks": self.horizon,
-                        "model_id": MODEL_ID,
+                        "model_id": self.model_id,
                         "top_features": {k: round(v, 3) for k, v in top},
                         "detail": f"{a.name} is likely to be incapacitated within {self.horizon} ticks "
                         f"(risk {risk:.0%}, health {a.health:.2f}).",

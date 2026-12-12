@@ -683,6 +683,16 @@ class InterventionApplied(Payload):
     policy_rule: str
     trigger: dict[str, Any]
     parameters: dict[str, Any] = Field(default_factory=dict)
+    intervention_id: str | None = None
+    effects: dict[str, Any] = Field(default_factory=dict)  # e.g. board message id, agents given aid
+
+
+class InterventionRejected(Payload):
+    intervention_id: str | None = None
+    intervention_type: str
+    policy_rule: str | None = None
+    reason: Literal["not_allowed", "type_not_allowed", "not_implemented", "invalid", "not_applicable"]
+    detail: str | None = Field(default=None, max_length=200)
 
 
 # ---------------------------------------------------------------- the catalogue
@@ -803,6 +813,7 @@ EVENT_TYPES: dict[str, type[Payload]] = {
     "observer.pattern_detected": PatternDetected,
     "observer.prediction_made": PredictionMade,
     "mitigation.intervention_applied": InterventionApplied,
+    "mitigation.intervention_rejected": InterventionRejected,
 }
 
 CURRENT_SCHEMA_VERSION: dict[str, int] = dict.fromkeys(EVENT_TYPES, 1)

@@ -129,6 +129,12 @@ def compute(s: Society, lo: int, hi: int, town: str | None) -> dict[str, Any]:
     if town is None:
         ties = [i for i in inter if i.kind in TIE_KINDS]
         m["cross_town_tie_share"] = sum(1 for i in ties if i.town_a != i.town_b) / len(ties) if ties else 0.0
+    # messages on cross-town channels (board posts reach no single agent, so they are not ties)
+    m["cross_town_messages"] = sum(
+        1
+        for tick, tw, ch in s.channels
+        if lo < tick <= hi and (town is None or tw == town) and ch.startswith("cross_town")
+    )
 
     # strategy diversity: entropy of the agents' dominant action types
     per_agent: dict[str, Counter[str]] = defaultdict(Counter)

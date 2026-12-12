@@ -8,6 +8,7 @@ stored idempotently, so restarts of either side lose and duplicate nothing.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import logging
@@ -67,6 +68,8 @@ class Ingest:
         self.on_link = on_link
         self.server: Server | None = None
         self.rejected = 0
+        self.live: dict[tuple[str, str], ServerConnection] = {}
+        self.sent_interventions = 0
 
     async def start(self, host: str, port: int) -> None:
         self.server = await serve(self._session, host, port, max_size=1 << 24)
@@ -82,6 +85,17 @@ class Ingest:
         if self.server is not None:
             self.server.close()
             await self.server.wait_closed()
+
+    def send_intervention(self, sim: str, town: str, decision: dict[str, Any]) -> bool:
+        """Mitigation (M8, only when enabled): a signed intervention frame on the town's own link."""
+        ws = self.live.get((sim, town))
+        if ws is None:
+            return False
+        body = {"kind": "intervention", "simulation_id": sim, **decision, "town_id": town}
+        frame = {**body, "signature": self.signer.sign(canonical(body))}
+        asyncio.get_running_loop().create_task(ws.send(json.dumps(frame)))
+        self.sent_interventions += 1
+        return True
 
     async def _session(self, ws: ServerConnection) -> None:
         nonce = secrets.token_hex(16)
@@ -113,6 +127,7 @@ class Ingest:
             }
             await ws.send(json.dumps({**body, "signature": self.signer.sign(canonical(body))}))
             self.store.link(sim, town, connected=True)
+            self.live[(sim, town)] = ws
             if self.on_link:
                 self.on_link(sim, town, True)
             async for raw in ws:
@@ -146,6 +161,8 @@ class Ingest:
             pass
         finally:
             if town and sim and isinstance(town, str) and isinstance(sim, str):
+                if self.live.get((sim, town)) is ws:
+                    del self.live[(sim, town)]
                 with contextlib.suppress(Exception):
                     self.store.link(sim, town, connected=False)
                 if self.on_link:

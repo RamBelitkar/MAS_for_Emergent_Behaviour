@@ -1,6 +1,6 @@
 # Data Collection
 
-**Status:** Design
+**Status:** Implemented (M8: export in `prototype/observer/export.py`, `python -m mas.datasets verify|card`; §9)
 
 ## 1. Purpose and scope
 
@@ -72,7 +72,32 @@ Per decision ≈ 6–10 events (~1–3 KB each). 20 agents × 3 towns × 1500 ti
 
 ## 9. Implementation notes
 
-`mas/experiments/export.py` (pyarrow), `mas/datasets/verify.py`, `mas/datasets/card.py` (template).
+Planned: `mas/experiments/export.py` (pyarrow), `mas/datasets/verify.py`, `mas/datasets/card.py` (template).
+
+As built (M8): the export lives with the observer, which owns the event store — `prototype/observer/export.py`,
+run from `prototype/` as `python -m observer export --db <observer.sqlite> --out <dir> [--manifest ...]` (the
+experiment runner calls it after every run). It first recomputes every observer output from the stored events
+(the same code as live, in the global order round → tick → Lamport → town → sequence), then writes the layout of §5:
+
+- `events/<town>/<event_type>.parquet`: envelope columns (`simulation_id, town_id, town_sequence, event_id, lamport,
+  tick, round, event_type, actor_kind, actor_id, subject_kind, subject_id, correlation_id, experiment_id,
+  condition_id, repeat`), the payload as JSON and the **whole envelope as JSON**, so the dataset alone rebuilds an
+  observer store (`python -m observer import <dir> --db new.sqlite` prints whether the recomputed metrics are identical);
+- `tables/`: `agents` (identity + `trait_*` from `population_<town>.json`), `messages`, `trades` (with `parties`),
+  `beliefs`, `institutions`, `votes`, `model_calls`, `interventions`: payload fields as columns, nested values as JSON text;
+- `metrics.parquet` (one row per window and scope), `patterns.parquet`, `predictions.parquet` (predictions, their
+  scoring, attributions), `recommendations.parquet`; `system_metrics.parquet` is empty (host metrics not collected yet);
+- `csv/` copies of the tables and observer outputs; `datasets/schema/<table>.schema.json` from the Parquet schemas;
+- `run_health.json`: per town events received vs the town's last sequence (missing), gaps, batches; invalid-output
+  rate; lost decisions; network fault events; runner problems; `degraded` with reasons;
+- `manifest.json`: the run manifest (README_REPRODUCIBILITY §3), observer settings (detector version, predictor model,
+  windows, thresholds), counts and the SHA-256 of every other file.
+
+`mas/datasets/verify.py` re-hashes every listed file, reports missing, modified and unlisted files, and checks that
+each event file holds only its own simulation, town and type with unique sequences. `mas/datasets/card.py` writes
+`DATASET_CARD.md` (§6) from `experiment.yaml` and the run manifests. Events carry no per-event signature: towns sign
+each batch on the observer link and the observer verifies it on receipt (README_OBSERVER_SYSTEM §4); the card says so.
+Both acceptance criteria are tests (`prototype/tests/test_observer_export.py`).
 
 ## 10. Acceptance criteria
 

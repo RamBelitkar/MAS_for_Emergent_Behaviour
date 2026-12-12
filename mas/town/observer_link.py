@@ -11,6 +11,8 @@ Protocol (JSON text frames, Ed25519 signatures over canonical JSON of every othe
     observer → town   {kind: welcome, town_id, simulation_id, nonce, last_seq, signature}
     town → observer   {kind: batch, town_id, simulation_id, from_seq, to_seq, events[], signature}
     observer → town   {kind: ack, seq} | {kind: resend, from_seq}
+    observer → town   {kind: intervention, ..., signature}   only when the observer's mitigation is
+                      enabled; the town applies it only if its config allows the type (M8)
 
 Towns keep every event, so the observer's ``last_seq`` in the welcome is the resume point and
 nothing has to be stored on the town side.
@@ -73,6 +75,12 @@ class ObserverLink:
         self._map_sent = False
         rt.sample_every = sample_every
         rt.sampler = self._sample
+        # interventions (M8) arrive only on this authenticated link; the handler applies the
+        # town's own opt-in (mitigation.allowed_types, empty by default) before anything happens
+        from mas.town.mitigation import MitigationHandler
+
+        rt.mitigation = MitigationHandler(rt)
+        self.interventions = 0
         rt.on_commit.append(lambda _envs, _tick: self._wake.set())
 
     def _sample(self) -> Any:
@@ -105,7 +113,7 @@ class ObserverLink:
         if self._task is not None:
             # last push of whatever was committed before the stop
             with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(self._drained(), timeout=3)
+                await asyncio.wait_for(self._drained(), timeout=30)
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
@@ -202,3 +210,19 @@ class ObserverLink:
             elif msg.get("kind") == "resend":
                 self._resend = int(msg["from_seq"])
                 self._wake.set()
+            elif msg.get("kind") == "intervention":
+                self._intervention(msg)
+
+    def _intervention(self, msg: dict[str, Any]) -> None:
+        rt = self.rt
+        if (
+            msg.get("town_id") != rt.town_id
+            or msg.get("simulation_id") != rt.simulation_id
+            or not check(msg, self.key)
+            or rt.mitigation is None
+        ):
+            log.warning("observer link: ignored an intervention frame that is not for this run or not signed")
+            return
+        self.interventions += 1
+        accepted, reason = rt.mitigation.submit(msg)
+        log.info("observer link: intervention %s %s (%s)", msg.get("intervention_id"), accepted, reason)

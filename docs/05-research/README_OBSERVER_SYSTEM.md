@@ -1,6 +1,6 @@
 # Observer System
 
-**Status:** In progress (M7 prototype in `prototype/observer/`: link, store, metrics, detectors, prediction, dashboard. Parquet export, checkpoint-hash cross-check and the mitigation channel come in M8.)
+**Status:** Implemented as the prototype observer station (`prototype/observer/`: link, store, metrics, detectors, prediction, dashboard; M8: Parquet export and re-import, predictor training, checkpoint-hash cross-check, mitigation channel off by default)
 
 ## 1. Purpose and scope
 
@@ -49,6 +49,7 @@ The observer is the research instrument: a separate process (normally on its own
 - The mitigation engine is the only component allowed to send anything to towns, via the separate controller channel, and only when the run's manifest has `mitigation.enabled: true`. The towns reject `mitigation.*` commands if their own config does not enable it (double check).
 - A test captures all traffic from the observer host to towns in a baseline run and asserts that only acks/resend requests flow. Implemented in `prototype/tests/test_observer_link.py`, which records every frame the observer sends: only `challenge`, `welcome`, `ack` and `resend` occur.
 - In M7 the observer writes recommendations (`kind: recommendation`, `applied: false`, reason "passive observation: mitigation OFF") but has no channel to send them.
+- M8: the controller channel is the town's own authenticated link. Only when the observer config has `mitigation.enabled: true` does the observer send signed `intervention` frames on it ([README_MITIGATION_ENGINE](README_MITIGATION_ENGINE.md) §8); otherwise the dispatcher is never attached, and `prototype/tests/test_observer_mitigation.py` checks that no such frame is sent. Towns apply an intervention only if their config allows its type.
 
 ## 5. Global ordering
 
@@ -104,6 +105,8 @@ observer:
   analysis_version: 1
 ```
 
+Added in M8 (`prototype/configs/observer.yaml`): `prediction_model: <path>` (a trained model JSON; default is the built-in `logit-1`), `mitigation: { enabled: false, policy: [...] }` (off by default; a policy without `enabled: true` is rejected; cooldown and per-run limits are set per policy rule; only used in live mode), and the belief detector thresholds under `thresholds:` (`conformity_min_agents`, `conformity_social_share`, `conformity_agree_rise`, `polar_min_camp`, `polar_middle_max`, `polar_cross_ties_max`).
+
 ## 11. Implementation notes
 
 Planned: `mas/observer/` — `ingest.py`, `store.py`, `views/*.py`, `graphs.py`, `metrics/`, `emergence/`, `behaviour/`, `prediction/`, `mitigation/`, `api.py`, `main.py`.
@@ -120,6 +123,14 @@ As built in M7 the observer lives in **`prototype/observer/`** (the project's mo
 | `predictor.py` | early warnings, scoring, attribution ([README_PREDICTION_ENGINE](README_PREDICTION_ENGINE.md)) |
 | `monitor.py` | observe → detect → predict → attribute → recommend, per town and for the society |
 | `api.py`, `__main__.py` | read-only API and `python -m observer` |
+| `export.py` | M8: dataset export and re-import (`python -m observer export`, `python -m observer import`) |
+| `train.py` | M8: predictor training and run-grouped evaluation (`python -m observer train`) |
+| `mitigation.py` | M8: intervention policy (off by default) |
+
+Checkpoint-hash cross-check (M8): after each experiment run the runner compares every checkpoint a town stored
+(`town.checkpoint_saved` id and state hash in the town's SQLite) with the observer's exported copy of the event;
+a missing or different hash marks the run degraded (`runs/<sim>/health.json`, key `checkpoints`). The M8 pilot:
+90 checkpoints compared, 0 mismatched, 0 missing.
 
 Run: `cd prototype && python -m observer` (dashboard on http://127.0.0.1:8302), or the Electron shell in `prototype/electron/`. See [prototype/README.md](../../prototype/README.md).
 

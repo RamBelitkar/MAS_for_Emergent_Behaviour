@@ -16,6 +16,7 @@ import asyncio
 import signal
 import sys
 from pathlib import Path
+from typing import Any
 
 from mas.config.loader import ConfigError, load_town, parse_set
 from mas.net.signing import KeyFileError
@@ -56,6 +57,14 @@ def main(argv: list[str] | None = None) -> int:
         help="observer public key, e.g. ed25519:file:keys/observer.pub (default: network.observer)",
     )
     ap.add_argument("--sample-every", type=int, default=10, help="ticks between town.state_sampled events")
+    ap.add_argument(
+        "--experiment",
+        metavar="EXP:CONDITION:REPEAT",
+        help="tag every event of a new run with its experiment, condition and repeat (experiment runner)",
+    )
+    ap.add_argument(
+        "--manifest", metavar="FILE", help="run manifest: a new run starts with a run.started event"
+    )
     args = ap.parse_args(argv)
 
     try:
@@ -87,12 +96,15 @@ def main(argv: list[str] | None = None) -> int:
         print("--network needs a --run-id shared by all towns of the run", file=sys.stderr)
         return 2
     try:
+        experiment, run_started = _experiment_args(args, resolved.hash)
         rt = (
             TownRuntime.open(resolved, db)
             if args.resume
-            else TownRuntime.create(resolved, db, simulation_id=args.run_id)
+            else TownRuntime.create(
+                resolved, db, simulation_id=args.run_id, experiment=experiment, run_started=run_started
+            )
         )
-    except (StoreError, SetupError) as exc:
+    except (StoreError, SetupError, ValueError, OSError) as exc:
         print(exc, file=sys.stderr)
         return 2
 
@@ -127,6 +139,31 @@ def main(argv: list[str] | None = None) -> int:
     if not args.quiet:
         print(f"{resolved.config.town.town_id}: stopped at tick {last} ({db})")
     return 0
+
+
+def _experiment_args(args: argparse.Namespace, config_hash: str) -> tuple[Any, Any]:
+    """``--experiment`` and ``--manifest`` (README_EXPERIMENT_PROTOCOL §8, README_REPRODUCIBILITY §3)."""
+    import hashlib
+    import json
+
+    from mas.contracts.events.catalogue import RunStarted
+    from mas.contracts.events.envelope import ExperimentRef
+
+    experiment = None
+    if args.experiment:
+        exp, cond, rep = args.experiment.rsplit(":", 2)
+        experiment = ExperimentRef(experiment_id=exp, condition_id=cond, repeat=int(rep))
+    run_started = None
+    if args.manifest:
+        raw = Path(args.manifest).read_bytes()
+        man = json.loads(raw)
+        run_started = RunStarted(
+            manifest_hash="sha256:" + hashlib.sha256(raw).hexdigest(),
+            config_hash=config_hash,
+            code_commit=str((man.get("code") or {}).get("commit", "unknown")),
+            config_hashes=dict((man.get("config") or {}).get("town_hashes", {})),
+        )
+    return experiment, run_started
 
 
 async def _service(rt: TownRuntime, args: argparse.Namespace) -> int:

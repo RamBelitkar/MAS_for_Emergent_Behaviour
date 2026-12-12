@@ -1,6 +1,6 @@
 # Reproducibility
 
-**Status:** Design
+**Status:** Implemented (M8: manifests, `rerun --verify-exact`, manifest validation; §9)
 
 ## 1. Purpose and scope
 
@@ -76,6 +76,22 @@ For each experiment: manifests, resolved configs, population files, event logs (
 - Mock run rerun with `--verify-exact` matches.
 - LLM run rerun starts with identical resolved config hash and population hash.
 - Manifest validation fails for dirty code in a registered experiment.
+
+As built (M8): `mas/experiments/manifest.py` writes the manifest of §3 (plus `manifest_version`, `max_ticks`,
+`config.town_hashes`, the experiment's run order, configs root and file, and the runner's Python executable). Hardware
+is the runner machine (`nvidia-smi` GPU name, memory and driver when present); `packages_lock_hash` hashes the
+installed distributions and versions (there is no lock file yet). `python -m mas.experiments manifest-check <file>
+[--registered]` validates one; `run --registered` refuses dirty code, an unknown commit and unpinned model digests.
+Towns start every new run with `run.started` (manifest hash, config hash, code commit) and write the experiment
+reference into every envelope (`--experiment`, `--manifest` on `python -m mas.town`).
+
+`rerun` re-resolves the condition, refuses a different resolved config hash (and a different code commit unless
+`--allow-drift`, which is recorded), runs the towns and an observer again in `runs/<sim>/rerun/`, and with
+`--verify-exact` compares every town's event log without wall-clock fields. Exact equality is expected — and
+enforced — only for isolated towns (topology `none`) or `lockstep_global`; for connected free-running towns the
+difference is reported, not failed. Verified: the M8 pilot's isolated run `society-run-1000-dev-smoke-isolated`
+re-runs with identical logs in all three towns; the acceptance test `tests/integration/test_experiment_harness.py`
+does the same (marker `distributed`). The LLM criterion needs the live model gate (M3) and is not verified yet.
 
 ## 10. Open questions
 

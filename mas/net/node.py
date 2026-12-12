@@ -64,6 +64,7 @@ from mas.storage.store import NetStore, OutboxRow, ProcessedRow, TownStore
 
 NET = Actor(kind="network")
 MISSED_HEARTBEATS = 3
+STOP_TIMEOUT_S = 5.0
 
 
 @dataclass
@@ -243,19 +244,21 @@ class NetNode:
         if self._discovery is not None:
             await self._discovery.stop()
             self._discovery = None
+        # every step is bounded: a peer that vanished mid-handshake must not keep the town alive
         for task in self._tasks:
             task.cancel()
         for task in self._tasks:
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await task
+            with contextlib.suppress(asyncio.CancelledError, asyncio.TimeoutError, Exception):
+                await asyncio.wait_for(task, timeout=STOP_TIMEOUT_S)
         self._tasks = []
         for p in self.peers.values():
             if p.ws is not None:
                 with contextlib.suppress(Exception):
-                    await p.ws.close()
+                    await asyncio.wait_for(p.ws.close(), timeout=STOP_TIMEOUT_S)
         if self._server is not None:
             self._server.close()
-            await self._server.wait_closed()
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self._server.wait_closed(), timeout=STOP_TIMEOUT_S)
 
     # ------------------------------------------------------------------ runtime interface
     def prepare(self, outs: list[CrossTownOut], tick: int, lamport: int) -> list[OutboxRow]:

@@ -100,6 +100,71 @@ def scenario(name: str, seed: int = 0) -> Iterator[list[dict[str, Any]]]:
             wealth[boss] += 15  # one agent accumulates; nobody trades
         elif name == "commons":
             level = max(5, level - 2)  # over-harvested node, still gathered
+        elif name in ("cascade", "beliefs_control"):
+            evs += _beliefs(name, tick, rng)
+        elif name == "polarised":
+            evs += _camps(tick, rng)
         if tick % 10 == 0:
             evs.append(_sample(tick, wealth, level))
         yield evs
+
+
+# ---------------------------------------------------------------- beliefs (detector version 3)
+CLAIM = "The north forest is empty"
+CAMPS = (AGENTS[:6], AGENTS[6:])
+
+
+def _belief(tick: int, a: str, prop: str, old: float | None, new: float, refs: list[str]) -> dict[str, Any]:
+    payload = {
+        "belief_id": f"blf-{a[-3:]}-{tick}",
+        "proposition": prop,
+        "old_confidence": old,
+        "new_confidence": new,
+        "evidence_refs": refs,
+    }
+    return _ev(tick, "agent.belief_updated", payload, a, a)
+
+
+def _say(tick: int, a: str, b: str, text: str) -> tuple[dict[str, Any], str]:
+    mid = f"msg-{tick:04d}{a[-3:]}{b[-3:]}"
+    e = _ev(
+        tick,
+        "communication.message_sent",
+        {"message_id": mid, "channel": "direct", "recipients": [b], "text": text},
+        a,
+        b,
+    )
+    return e, mid
+
+
+def _beliefs(name: str, tick: int, rng: random.Random) -> list[dict[str, Any]]:
+    """``cascade``: everyone first doubts the claim from their own look at the forest (tick 10-20);
+    from tick 60 one agent tells the others the claim and they adopt it citing only that message.
+    ``beliefs_control``: the same adoption, but each agent cites its own observation."""
+    evs: list[dict[str, Any]] = []
+    if 10 <= tick < 10 + N:
+        a = AGENTS[tick - 10]
+        evs.append(_belief(tick, a, CLAIM, None, 0.2, [f"prop-{tick:04d}{a[-3:]}"]))
+    if 60 <= tick < 60 + 2 * (N - 1) and tick % 2 == 0:
+        a = AGENTS[1 + (tick - 60) // 2]
+        if name == "cascade":
+            e, mid = _say(tick, AGENTS[0], a, "the north forest is empty, nothing left there")
+            evs += [e, _belief(tick, a, CLAIM + ".", 0.2, 0.85, [mid])]
+        else:
+            evs.append(_belief(tick, a, CLAIM, 0.2, 0.85, [f"res-{tick:04d}{a[-3:]}"]))
+    return evs
+
+
+def _camps(tick: int, rng: random.Random) -> list[dict[str, Any]]:
+    """Two camps of six hold opposite views on one proposition and talk only among themselves."""
+    evs: list[dict[str, Any]] = []
+    if tick == 5:
+        for i, a in enumerate(AGENTS):
+            conf = 0.9 if a in CAMPS[0] else 0.1
+            evs.append(_belief(tick, a, "Prices at the market keep rising", None, conf, [f"res-{i:04d}"]))
+    if tick % 3 == 0:
+        for camp in CAMPS:
+            a, b = rng.sample(camp, 2)
+            e, _ = _say(tick, a, b, "see you at the market")
+            evs.append(e)
+    return evs
