@@ -90,6 +90,12 @@ One definition for every term used across the documentation. When another docume
 | **Pixel town view** | The pixel-art drawing of a town in the town app and the observer dashboard. Cosmetic only: it shows reported data and animates movement between reports, and is never used for analysis. |
 | **Baseline** | A condition with no intervention and the passive observer. |
 | **Manifest** | The file that records everything needed to reproduce a run: configs, seeds, model versions, code commit. |
+| **Double opt-in** | The two switches an intervention needs before it changes a town: `mitigation.enabled` in the observer config and the intervention's type in the town's `mitigation.allowed_types` (empty by default). See [README_MITIGATION_ENGINE](../05-research/README_MITIGATION_ENGINE.md). |
+| **Dataset card** | `DATASET_CARD.md` next to an experiment's exported runs: purpose, conditions, models, software versions, known issues, fields, licence. See [README_DATA_COLLECTION](../05-research/README_DATA_COLLECTION.md) §6. |
+| **Run health** | `run_health.json` of an exported run: events missing at the observer, gaps, invalid-output rate, faults, checkpoint cross-check; a run with problems is *degraded* and excluded from the primary analysis. |
+| **Manipulation check** | A measurement showing that a condition changed what it was meant to change (e.g. cross-town messages in a connectivity experiment), reported apart from the hypothesis test. |
+| **Leave-one-run-out** | Evaluation where each run in turn is held out for testing and the model is trained on the others, so no run is in both train and test. |
+| **Social-only evidence** | A belief change whose cited evidence is only messages from others (no own observation, result or memory); the conformity detector's signal. |
 
 ## 6. ID formats
 

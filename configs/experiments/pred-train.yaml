@@ -1,0 +1,16 @@
+# Training and held-out data for the incapacitation predictor (README_PREDICTION_ENGINE §5, experiment E5
+# in miniature, mock agents). Seeds start at 2000 so no run overlaps the dev-smoke pilot.
+experiment:
+  id: pred-train
+  title: Mock-agent runs for training and evaluating the incapacitation predictor
+  hypotheses: [H6]
+  base:
+    simulation: simulation/default.yaml
+    towns: [towns/town-a.yaml, towns/town-b.yaml, towns/town-c.yaml]
+  conditions:
+    - id: baseline
+      overrides: { network.topology: none }
+  repeats: 4
+  seeds: { strategy: sequential, start: 2000 }
+  max_ticks: 800
+  primary_metrics: [agents_down]

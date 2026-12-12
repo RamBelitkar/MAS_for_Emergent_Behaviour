@@ -126,6 +126,12 @@ class WorldEngine:
         crosstown.receive(self, item)
         return self._with_relationships(self.take())
 
+    def intervene(self, req: Any) -> list[Emitted]:
+        """Apply an accepted intervention (``mas.world.mitigation.InterventionRequest``) now."""
+        from mas.world import mitigation
+
+        return mitigation.apply(self, req)
+
     @property
     def tpd(self) -> int:
         return self.cfg.simulation.ticks_per_day

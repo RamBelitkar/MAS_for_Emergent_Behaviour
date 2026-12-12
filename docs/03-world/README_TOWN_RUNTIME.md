@@ -13,6 +13,8 @@ python -m mas.town --config configs/towns/town-a.yaml            # headless
 python -m mas.town --config ... --resume                          # continue after a stop or crash
 python -m mas.town --config ... --verify                          # replay the stored run and compare
 #   --db PATH (default town.storage.path)  --max-ticks N  --tick-ms MS  --run-id ID  --set key=value
+#   --experiment EXP:COND:REPEAT  --manifest FILE   (M8: tag every event with the experiment ref and
+#     emit run.started with manifest/config hashes; normally passed by `python -m mas.experiments run`)
 ```
 Electron starts the same command as a child process and connects to its local API ([README_ELECTRON_APP](../06-desktop/README_ELECTRON_APP.md)). If Electron quits, the runtime keeps going unless it was started with `--exit-with-parent`.
 

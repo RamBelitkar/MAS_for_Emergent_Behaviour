@@ -1,4 +1,4 @@
-# Observer station (M7)
+# Observer station (M7, M8)
 
 The monitoring phase of MAS for Emergent Behaviour. Towns push copies of their events to this observer; it rebuilds the society, computes emergence metrics, flags pattern candidates, warns about agents at risk and explains why agents went down. It is **passive**: it sends nothing to towns except handshake replies, acks and resend requests, and its recommendations are recorded, never applied.
 
@@ -40,6 +40,18 @@ From the repo root, with the project's virtual environment (`pip install -e '.[d
 ```
 
 On a LAN, set `listen.host` in `configs/observer.yaml` and give each town `network.observer: {url, public_key}`. The observer only accepts towns listed under `towns:` with their public keys. Options: `python -m observer --db PATH --listen-port N --api-port N --rebuild --quiet`. On start, every output is recomputed from the stored events with the current detector version.
+
+## Export, training and mitigation (M8)
+
+```bash
+# dataset from a stored run: Parquet + CSV tables, manifest, dataset card, health report
+(cd prototype && ../.venv/bin/python -m observer export --db PATH --out DIR)
+(cd prototype && ../.venv/bin/python -m observer import DIR --db NEW.sqlite)   # rebuild from a dataset
+.venv/bin/python -m mas.datasets verify DIR                                     # checksums + event checks
+# train a prediction model from exported runs (leave-one-run-out evaluation)
+(cd prototype && ../.venv/bin/python -m observer train DIR1 DIR2 ... --out ../models/prediction/NAME.json)
+```
+Set `prediction_model:` in the observer config to use a trained model. Mitigation is **off** by default: it needs `mitigation.enabled: true` in the observer config *and* allowed intervention types in the town's experiment condition (double opt-in). Interventions are signed, checked by the town and applied only through `mas/world/mitigation.py`; see [README_MITIGATION_ENGINE](../docs/05-research/README_MITIGATION_ENGINE.md). Experiments are normally driven by `python -m mas.experiments run`, which starts this observer itself.
 
 ## Check
 

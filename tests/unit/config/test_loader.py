@@ -161,7 +161,7 @@ def test_society_checks(configs_root):
 def test_observer_and_experiment_files(configs_root):
     obs = load_observer(configs_root / "observer/default.yaml")
     assert obs.observer.mitigation.enabled is False
-    assert load_experiment(configs_root / "experiments/dev-smoke.yaml").experiment.repeats == 2
+    assert load_experiment(configs_root / "experiments/dev-smoke.yaml").experiment.repeats == 3
 
 
 def test_parse_set_and_redact():

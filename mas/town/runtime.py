@@ -52,12 +52,13 @@ from mas.contracts.events.catalogue import (
     PeerEvent,
     RoundLagging,
     RunControl,
+    RunStarted,
     TickAdvanced,
     TownStarted,
     TownStopped,
 )
 from mas.contracts.events.emitted import Emitted, agent_actor, agent_subject
-from mas.contracts.events.envelope import Actor
+from mas.contracts.events.envelope import Actor, ExperimentRef
 from mas.contracts.ids import SIM_EPOCH_MS, new_id
 from mas.contracts.net import CrossTownIn, MigrationBody
 from mas.models.router import AdapterFactory, ModelRouter
@@ -70,6 +71,7 @@ from mas.world.state import WorldState
 
 if TYPE_CHECKING:
     from mas.net.node import NetNode
+    from mas.town.mitigation import MitigationHandler
 
 RunState = Literal["created", "running", "paused", "stopping", "stopped", "failed"]
 OPERATOR = Actor(kind="operator")
@@ -100,6 +102,7 @@ class EventWriter:
         self.ticks_per_round = ticks_per_round
         self.seq = seq
         self.lamport = lamport
+        self.experiment: ExperimentRef | None = None  # set by the experiment runner (--experiment)
 
     def envelope(self, em: Emitted, tick: int) -> EventEnvelope:
         self.seq += 1
@@ -121,6 +124,7 @@ class EventWriter:
             visibility=em.visibility,
             correlation_id=em.correlation_id,
             payload=em.payload.model_dump(mode="json", by_alias=True),
+            experiment=self.experiment,
         )
 
 
@@ -165,6 +169,9 @@ class TownRuntime:
         self._processed: list[CrossTownIn] = []
         self.on_commit: list[Callable[[list[EventEnvelope], int], None]] = []
         self.alerts: list[Emitted] = []
+        self.mitigation: MitigationHandler | None = (
+            None  # set by the observer link (README_MITIGATION_ENGINE)
+        )
         self.last_tick_at = time.monotonic()
         # M7: observer link adds a state sample every ``sample_every`` ticks (town.state_sampled)
         self.sampler: Callable[[], Emitted] | None = None
@@ -185,6 +192,8 @@ class TownRuntime:
         simulation_id: str | None = None,
         adapter_factory: AdapterFactory | None = None,
         router: ModelRouter | None = None,
+        experiment: ExperimentRef | None = None,
+        run_started: RunStarted | None = None,
     ) -> TownRuntime:
         store = TownStore(db_path)
         if store.run() is not None:
@@ -202,6 +211,9 @@ class TownRuntime:
         rt.writer = EventWriter(
             rt.simulation_id, rt.town_id, rt.seed, rt.cfg.simulation.ticks_per_round, 0, 0
         )
+        rt.writer.experiment = experiment
+        if run_started is not None:  # the experiment runner's manifest, first event of the run
+            rt._pending.append(Emitted("run.started", run_started, actor=OPERATOR))
         for aid in sorted(state.agents):
             a = state.agents[aid]
             traits_json = json.dumps(a.traits.model_dump(mode="json"), sort_keys=True)
@@ -262,6 +274,8 @@ class TownRuntime:
             row.town_sequence,
             row.lamport,
         )
+        first = store.page(0, limit=1)
+        rt.writer.experiment = first[0].experiment if first else None
         cps = store.checkpoints()
         rt._pending.append(
             Emitted(
@@ -621,6 +635,8 @@ class TownRuntime:
         out += engine.advance(t)
         if self.net is not None:
             out += self._network_in(t)
+        if self.mitigation is not None and self.mitigation.queue:
+            out += self.mitigation.apply_due()
         if ar is not None:
             out += ar.on_tick(t)
         available, urgent = self._flags()

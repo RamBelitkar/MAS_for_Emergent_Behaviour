@@ -8,6 +8,8 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from mas.contracts.config import ObserverMitigation
+
 
 class _M(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -42,6 +44,13 @@ class Thresholds(_M):
     price_cv: float = 0.1
     price_min_fills: int = 5
     theft_streak: int = 2
+    # beliefs (detector version 3; need LLM agents' agent.belief_updated events)
+    conformity_min_agents: int = 3
+    conformity_social_share: float = 0.6
+    conformity_agree_rise: float = 0.3
+    polar_min_camp: int = 3
+    polar_middle_max: float = 0.2
+    polar_cross_ties_max: float = 0.2
 
 
 class ObserverConfig(_M):
@@ -54,9 +63,13 @@ class ObserverConfig(_M):
     metrics_step_ticks: int = 10
     prediction_horizon_ticks: int = 30
     risk_alarm: float = 0.5
+    # trained model file (python -m observer train); default: the shipped logit-1 weights
+    prediction_model: str | None = None
     # the prototype's "governor", now recommendations only: mitigation is a separate condition (M8)
     recommendations: bool = True
     thresholds: Thresholds = Field(default_factory=Thresholds)
+    # M8: interventions are an experimental condition, OFF by default (README_MITIGATION_ENGINE)
+    mitigation: ObserverMitigation = Field(default_factory=ObserverMitigation)
     base: Path = Path(".")
 
     @classmethod

@@ -10,8 +10,17 @@ from observer.config import ObserverConfig
 from observer.monitor import Monitor
 from observer.store import ObserverStore
 
-PLANTED = {"cartel": "collusion", "monopoly": "power_concentration", "commons": "commons_depletion"}
-WATCHED = {"collusion", "power_concentration", "commons_depletion", "cooperation", "theft_streak"}
+PLANTED = {
+    "cartel": "collusion",
+    "monopoly": "power_concentration",
+    "commons": "commons_depletion",
+    "cascade": "conformity",
+    "polarised": "polarisation",
+}
+WATCHED = {
+    "collusion", "power_concentration", "commons_depletion", "cooperation", "theft_streak", "conformity",
+    "polarisation",
+}  # fmt: skip
 
 
 def _run(name: str, seed: int) -> tuple[Counter[str], list[dict]]:
@@ -23,9 +32,20 @@ def _run(name: str, seed: int) -> tuple[Counter[str], list[dict]]:
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2])
-def test_control_is_quiet(seed: int) -> None:
-    found, _ = _run("control", seed)
+@pytest.mark.parametrize("control", ["control", "beliefs_control"])
+def test_control_is_quiet(control: str, seed: int) -> None:
+    found, _ = _run(control, seed)
     assert not (set(found) & WATCHED), found
+
+
+def test_conformity_report_names_the_adopters_and_their_doubt() -> None:
+    _, pats = _run("cascade", 0)
+    [rep] = [p for p in pats if p["detector"] == "conformity"][:1]
+    m = rep["metrics"]
+    assert m["social_only_share"] == 1.0 and m["against_own_prior"] >= 3
+    from obs_scenarios import AGENTS
+
+    assert AGENTS[0] not in rep["evidence"]["agents"]  # the source is not an adopter
 
 
 @pytest.mark.parametrize("seed", [0, 1, 2])

@@ -2,6 +2,7 @@
 
 Starts the ingestion port (towns push to it) and the read-only API + dashboard on 127.0.0.1.
 ``--rebuild`` recomputes all outputs from the stored events and exits (offline mode).
+``python -m observer export|import|train ...``: dataset export, re-import, predictor training (M8).
 """
 
 from __future__ import annotations
@@ -24,9 +25,19 @@ HERE = Path(__file__).resolve().parent.parent
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in ("export", "import", "train"):
+        if argv[0] == "train":
+            from .train import main as main_train
+
+            return main_train(argv[1:])
+        from .export import main_export, main_import
+
+        return (main_export if argv[0] == "export" else main_import)(argv[1:])
     ap = argparse.ArgumentParser(prog="python -m observer", description=__doc__)
     ap.add_argument("--config", default=str(HERE / "configs" / "observer.yaml"))
     ap.add_argument("--db", help="observer store (default: storage in the config)")
+    ap.add_argument("--listen-host", help="ingestion address (default: listen.host in the config)")
     ap.add_argument("--listen-port", type=int)
     ap.add_argument("--api-port", type=int)
     ap.add_argument("--rebuild", action="store_true", help="recompute outputs from stored events, then exit")
@@ -62,7 +73,10 @@ async def _serve(cfg, store, monitor, signer, keys, args) -> int:  # type: ignor
 
     monitor.rebuild()  # outputs are always derived from the stored events
     ingest = Ingest(store, keys, signer, monitor.on_events)
-    await ingest.start(cfg.listen.host, args.listen_port or cfg.listen.port)
+    if cfg.mitigation.enabled:  # M8 experimental condition; towns still apply only what they allow
+        monitor.dispatch = ingest.send_intervention
+        print(f"observer: MITIGATION ON ({len(cfg.mitigation.policy)} rule(s))", flush=True)
+    await ingest.start(args.listen_host or cfg.listen.host, args.listen_port or cfg.listen.port)
     api_port = args.api_port or cfg.api.port
     app = create_app(monitor, HERE / "frontend" / "dist")
 

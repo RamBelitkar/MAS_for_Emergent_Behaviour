@@ -16,7 +16,8 @@ from typing import Any
 from . import metrics
 from .config import ObserverConfig
 from .detectors import Detectors
-from .predictor import DOWN, Predictor, attribute
+from .mitigation import MitigationPolicy
+from .predictor import DOWN, Predictor, attribute, load_model
 from .society import Society
 from .store import ObserverStore
 
@@ -36,6 +37,7 @@ class RunState:
     society: Society
     detectors: Detectors
     predictor: Predictor
+    policy: MitigationPolicy
     last_step: dict[str, int] = field(default_factory=dict)
     cost_ms: list[float] = field(default_factory=list)
     events: int = 0
@@ -46,14 +48,24 @@ class Monitor:
         self.cfg = cfg
         self.store = store
         self.runs: dict[str, RunState] = {}
+        self.model = load_model(cfg.path(cfg.prediction_model)) if cfg.prediction_model else None
         self.listeners: list[Callable[[dict[str, Any]], None]] = []
+        # live mode only: sends a signed intervention frame to a connected town (ingest.send_intervention)
+        self.dispatch: Callable[[str, str, dict[str, Any]], bool] | None = None
 
     def run(self, sim: str) -> RunState:
         if sim not in self.runs:
             self.runs[sim] = RunState(
                 Society(),
                 Detectors(self.cfg.thresholds),
-                Predictor(self.cfg.prediction_horizon_ticks, self.cfg.risk_alarm),
+                Predictor(
+                    self.cfg.prediction_horizon_ticks,
+                    float(self.model.get("alarm", self.cfg.risk_alarm))
+                    if self.model
+                    else self.cfg.risk_alarm,
+                    self.model,
+                ),
+                MitigationPolicy(self.cfg.mitigation),
             )
         return self.runs[sim]
 
@@ -62,6 +74,14 @@ class Monitor:
         msg = {"kind": kind, "simulation_id": sim, "id": oid, "town_id": town, "tick": tick, **data}
         for fn in self.listeners:
             fn(msg)
+        if kind in ("pattern", "prediction"):
+            for d in self.run(sim).policy.on_output(sim, kind, tick, data, town):
+                self._intervene(sim, tick, d)
+
+    # ------------------------------------------------------------------ mitigation (M8, off by default)
+    def _intervene(self, sim: str, tick: int, d: dict[str, Any]) -> None:
+        sent = bool(self.dispatch and self.dispatch(sim, d["town_id"], d))
+        self._out(sim, "intervention", tick, {**d, "sent": sent}, d["town_id"])
 
     # ------------------------------------------------------------------ observe
     def on_events(self, sim: str, town: str, events: list[dict[str, Any]]) -> None:
@@ -79,6 +99,8 @@ class Monitor:
                 self._out(sim, "attribution", tick, rep, town)
             elif et == "town.state_sampled":
                 tick = int((e.get("payload") or {}).get("tick", e["simulation_tick"]))
+                for d in st.policy.on_tick(sim, town, tick):
+                    self._intervene(sim, tick, d)
                 self._predict(sim, st, town, tick)
                 if tick >= st.last_step.get(town, -(10**9)) + self.cfg.metrics_step_ticks:
                     st.last_step[town] = tick
@@ -213,10 +235,12 @@ class Monitor:
         }
 
     # ------------------------------------------------------------------ offline / restart
-    def rebuild(self) -> None:
-        """Recompute every output from the stored events (same code as live)."""
+    def rebuild(self, only: str | None = None) -> None:
+        """Recompute every output (of one run, or all) from the stored events (same code as live)."""
         for run in self.store.runs():
             sim = run["simulation_id"]
+            if only is not None and sim != only:
+                continue
             self.store.clear_outputs(sim)
             self.runs.pop(sim, None)
             for e in self.store.all_events(sim):

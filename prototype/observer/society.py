@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NamedTuple
 
 WINDOW_KEEP = 2000  # ticks of interaction history kept in memory
 
@@ -65,6 +65,27 @@ class TownView:
     founded: dict[str, int] = field(default_factory=dict)  # institution -> founding tick
 
 
+def norm_prop(text: str) -> str:
+    """Same normalisation as the agents' own belief keys (mas.agents.mind._norm), punctuation-free."""
+    return " ".join("".join(c for c in text.casefold() if c.isalnum() or c.isspace()).split())
+
+
+class BeliefChange(NamedTuple):
+    tick: int
+    town: str
+    agent: str
+    key: str
+    old: float | None
+    new: float
+    refs: tuple[str, ...]
+    event_id: str
+
+    @property
+    def social(self) -> bool:
+        """Cited only messages (what others said), no own observation, result or memory."""
+        return bool(self.refs) and all(r.startswith("msg-") for r in self.refs)
+
+
 class Society:
     def __init__(self) -> None:
         self.towns: dict[str, TownView] = {}
@@ -76,6 +97,12 @@ class Society:
         self.commitments: deque[tuple[int, str, str, str]] = deque()  # tick, kind, agent, event_id
         self.promises: deque[tuple[int, str, str, str]] = deque()  # tick, agent, text, event_id
         self.status: deque[tuple[int, str, str, str, str]] = deque()  # tick, town, agent, new, event_id
+        self.channels: deque[tuple[int, str, str]] = deque()  # tick, town, channel of each message sent
+        # beliefs (LLM agents only; README_EMERGENCE_ENGINE §5): current confidence per agent and
+        # proposition, and every change with the evidence the agent cited
+        self.beliefs: dict[str, dict[str, float]] = defaultdict(dict)
+        self.belief_text: dict[str, str] = {}
+        self.belief_changes: deque[BeliefChange] = deque()
         self.orders: dict[str, str] = {}  # order id -> resource
         self.counts: dict[str, int] = defaultdict(int)
         self.max_tick = 0
@@ -116,7 +143,11 @@ class Society:
 
     def _trim(self) -> None:
         cut = self.max_tick - WINDOW_KEEP
-        for q in (self.actions, self.production, self.fills, self.commitments, self.promises, self.status):
+        queues: tuple[deque[Any], ...] = (
+            self.actions, self.production, self.fills, self.commitments, self.promises, self.status,
+            self.channels, self.belief_changes,
+        )  # fmt: skip
+        for q in queues:
             while q and q[0][0] < cut:
                 q.popleft()
         while self.interactions and self.interactions[0].tick < cut:
@@ -158,6 +189,7 @@ class Society:
                 (tick, town, prop.get("agent_id", actor), prop.get("action_type", ""), target)
             )
         elif t == "communication.message_sent":
+            self.channels.append((tick, town, str(p.get("channel", ""))))
             for r in p.get("recipients") or []:
                 if isinstance(r, str) and r.startswith("agent-"):
                     self._interact(tick, "message", actor, r, eid)
@@ -200,6 +232,19 @@ class Society:
             self.commitments.append((tick, t.split(".")[1], who, eid))
         elif t == "governance.sanction_applied":
             self._interact(tick, "sanction", actor or "institution", p.get("target_id", ""), eid)
+        elif t == "agent.belief_updated":
+            aid = subject or actor
+            key = norm_prop(str(p.get("proposition", "")))
+            if key:
+                self.belief_text.setdefault(key, str(p.get("proposition", ""))[:120])
+                old = self.beliefs[aid].get(key)
+                new = 0.0 if p.get("retracted") else float(p.get("new_confidence", 0.0))
+                if p.get("retracted"):
+                    self.beliefs[aid].pop(key, None)
+                else:
+                    self.beliefs[aid][key] = new
+                refs = [str(r) for r in p.get("evidence_refs") or []]
+                self.belief_changes.append(BeliefChange(tick, town, aid, key, old, new, tuple(refs), eid))
         elif t == "institution.founded":
             tv.founded[p.get("institution_id", "")] = tick
         elif t in ("network.peer_connected", "network.peer_disconnected"):

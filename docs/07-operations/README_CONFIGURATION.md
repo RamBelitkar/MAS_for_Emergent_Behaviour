@@ -169,6 +169,7 @@ experiment:
   repeats: 5
   seeds: { strategy: sequential, start: 1000 }
 ```
+As built (M8): a condition may also set `observer_config: <file>` (an observer config used for that condition only, e.g. one with mitigation enabled), and per-town overrides use `towns.<id>.<key>`. Mitigation policy rules take an optional `id`, and each action an optional `parameters` mapping. Run `python -m mas.experiments review <file>` before any run; it checks prompts and prose config for outcome words, that each condition differs only in its stated overrides, and that mitigation is off unless the condition says so. See [README_EXPERIMENT_PROTOCOL](../05-research/README_EXPERIMENT_PROTOCOL.md) §8.
 
 ## 5. Validation and hashing
 

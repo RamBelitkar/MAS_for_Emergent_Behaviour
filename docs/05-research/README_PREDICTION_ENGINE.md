@@ -1,6 +1,6 @@
 # Prediction Engine
 
-**Status:** In progress (M7 prototype: target `agent_incapacitated` live in the observer, see §9. Other targets, model comparison and run-grouped evaluation come in M8.)
+**Status:** In progress (M7: target `agent_incapacitated` live in the observer; M8: offline training with run-grouped evaluation and model comparison, `python -m observer train`, see §9. Other targets need LLM runs.)
 
 ## 1. Purpose and scope
 
@@ -76,6 +76,36 @@ Implemented in `prototype/observer/predictor.py` for one target, `agent_incapaci
 | 3 networked towns, 1,500 ticks (`society-run-007-m7`) | 0.95 | 0.99 | 8.4 ticks |
 
 `prototype/tests/test_observer_live.py` re-checks the first two rows (precision ≥ 0.8, recall ≥ 0.9, lead ≥ 5 ticks). These are mock agents, whose decline is mechanical. The numbers show that the pipeline works, not that LLM agents are predictable. The split is by run, but the training data is a single run, so this is not yet the §5 protocol.
+
+### M8: training and evaluation by run
+
+`python -m observer train <exported runs or experiment dirs> --out models/prediction/<id>.json` (from `prototype/`,
+`prototype/observer/train.py`) reads exported events only, replays them through the observer's own `Society` and,
+at every state sample, computes the live features for every active agent; label = the agent goes down within the
+horizon. It evaluates leave-one-run-out (no run in both train and test) and compares three models with the live
+alarm policy (first alarm caught within the horizon, false alarm, or missed):
+
+- `logit-trained`: logistic regression (numpy, L2, unweighted so probabilities stay calibrated) on the live model's
+  terms; the alarm threshold is chosen on the *training* runs of each fold as the lowest one reaching precision ≥ 0.7;
+- `logit-1`: the shipped weights, alarm 0.5;
+- `threshold-health`: health < 0.5 (baseline).
+
+Data: experiment `pred-train` (`configs/experiments/pred-train.yaml`): 4 runs × 3 isolated towns × 12 mock agents ×
+800 ticks, seeds 2000–2003, exported by the experiment runner; 7,120 agent-samples, 300 positive, 100 down events.
+
+| Model (held-out runs, pooled) | PR-AUC | Brier | Precision | Recall | F1 | Lead time median [IQR] |
+|---|---|---|---|---|---|---|
+| `logit-trained` (→ `logit-2`, alarm 0.3) | 0.909 | 0.011 | 0.74 | 1.00 | 0.85 | 22 [20, 25] ticks |
+| `logit-1` (shipped, alarm 0.5) | 0.917 | 0.011 | 0.81 | 1.00 | 0.90 | 20 [18, 23] ticks |
+| `threshold-health` | 0.661 | 0.022 | 0.68 | 1.00 | 0.81 | 20 [17, 22] ticks |
+
+Both logistic models clearly beat the one-feature baseline in ranking (PR-AUC) and calibration. The retrained model
+is not better than `logit-1`: it trades precision for two more ticks of lead time, so `logit-1` stays the default.
+`models/prediction/logit-2.json` (weights, alarm, training runs, per-fold results) is kept and can be selected with
+`prediction_model: ../models/prediction/logit-2.json` in the observer config; the observer then uses its alarm. The
+`robbed` weight is 0 because these mock runs contain no thefts. Lead times here count from the first alarm at the
+lower threshold, so they are not comparable with the M7 table above. Mock agents decline mechanically: these numbers
+validate the pipeline, not predictability of LLM agents. Tests: `prototype/tests/test_observer_export.py`.
 
 ## 10. Open questions
 

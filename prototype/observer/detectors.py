@@ -15,7 +15,9 @@ from .config import Thresholds
 from .metrics import TIE_KINDS
 from .society import Interaction, Society
 
-VERSION = 2  # 2: theft and promise detectors report only cross-town cases at society scope
+VERSION = 3  # 2: theft and promise detectors report only cross-town cases at society scope
+# 3: conformity and polarisation detectors over belief updates (README_EMERGENCE_ENGINE §5)
+AGREE, DISAGREE = 0.6, 0.4
 
 
 class Detectors:
@@ -89,6 +91,8 @@ class Detectors:
         out.append(self.convention(scope, lo, hi, m))
         out += self.theft(s, scope, lo, hi, inter)
         out += self.promises(s, scope, lo, hi, inter, town)
+        out += self.conformity(s, scope, lo, hi, town)
+        out += self.polarisation(s, scope, lo, hi, inter, town)
         # conditions that stopped holding may fire again later
         self.active = {k for k in self.active if k[1] != scope or k in self.seen_now}
         return [r for r in out if r is not None]
@@ -378,6 +382,123 @@ class Detectors:
                     event_ids=[],
                     explanation=f"{node.get('resource')} at {node.get('location')} has been below 20% for "
                     f"{low} samples while {len(users)} agents keep gathering there.",
+                )
+            )
+        return out
+
+    def conformity(self, s: Society, scope: str, lo: int, hi: int, town: str | None) -> list[Any]:
+        """Unsupported convergence (§5): many agents move to the same position on a proposition
+        within the window, mostly citing only what others told them (no own evidence)."""
+        if town is None or not s.belief_changes:
+            return []
+        th = self.th
+        changes = [c for c in s.belief_changes if lo < c.tick <= hi and c.town == town]
+        by_key: dict[str, list[Any]] = defaultdict(list)
+        for c in changes:
+            by_key[c.key].append(c)
+        out = []
+        for key, cs in sorted(by_key.items()):
+            last: dict[str, Any] = {}
+            for c in cs:
+                last[c.agent] = c
+            # agents that moved to "agree" in this window (from no view, disagreement or doubt)
+            adopters = [c for c in last.values() if c.new >= AGREE and (c.old is None or c.old < AGREE)]
+            if len(adopters) < th.conformity_min_agents:
+                continue
+            social = [c for c in adopters if c.social]
+            share = len(social) / len(adopters)
+            holders = [a for a, b in s.beliefs.items() if key in b and s.town_of(a) == town]
+            agree_now = sum(1 for a in holders if s.beliefs[a][key] >= AGREE) / max(1, len(holders))
+            # among the agents that changed their view in this window: share agreeing before and after
+            agree_before = sum(1 for c in last.values() if c.old is not None and c.old >= AGREE) / len(last)
+            agree_after = sum(1 for c in last.values() if c.new >= AGREE) / len(last)
+            contrary = sum(1 for c in social if c.old is not None and c.old <= DISAGREE)
+            if share < th.conformity_social_share or agree_after - agree_before < th.conformity_agree_rise:
+                continue
+            out.append(
+                self._report(
+                    ("conformity", scope, key),
+                    "conformity",
+                    scope,
+                    lo,
+                    hi,
+                    strength=agree_now,
+                    confidence=min(
+                        1.0, 0.5 + 0.5 * share * min(1.0, len(adopters) / (2 * th.conformity_min_agents))
+                    ),
+                    metrics={
+                        "proposition": s.belief_text.get(key, key),
+                        "adopters": len(adopters),
+                        "social_only_share": round(share, 3),
+                        "against_own_prior": contrary,
+                        "agree_share_now": round(agree_now, 3),
+                        "agree_share_before": round(agree_before, 3),
+                        "holders": len(holders),
+                    },
+                    agents=[c.agent for c in adopters],
+                    event_ids=[c.event_id for c in social],
+                    explanation=f"{len(adopters)} agents came to hold "
+                    f"'{s.belief_text.get(key, key)[:60]}' in this window; "
+                    f"{share:.0%} cited only messages from others"
+                    + (f", {contrary} against their own earlier doubt" if contrary else "")
+                    + ".",
+                )
+            )
+        return out
+
+    def polarisation(
+        self, s: Society, scope: str, lo: int, hi: int, inter: list[Interaction], town: str | None
+    ) -> list[Any]:
+        """Opposing camps on one proposition, few undecided, little contact between the camps."""
+        if not s.beliefs:
+            return []
+        th = self.th
+        holders: dict[str, dict[str, float]] = defaultdict(dict)
+        for a, bs in s.beliefs.items():
+            if town is not None and s.town_of(a) != town:
+                continue
+            for k, v in bs.items():
+                holders[k][a] = v
+        out = []
+        for key, conf in sorted(holders.items()):
+            hi_camp = {a for a, v in conf.items() if v >= 0.7}
+            lo_camp = {a for a, v in conf.items() if v <= 0.3}
+            middle = len(conf) - len(hi_camp) - len(lo_camp)
+            ties = [i for i in inter if i.kind in TIE_KINDS and {i.a, i.b} <= (hi_camp | lo_camp)]
+            cross = sum(1 for i in ties if (i.a in hi_camp) != (i.b in hi_camp))
+            cross_share = cross / len(ties) if ties else 1.0
+            split = (
+                min(len(hi_camp), len(lo_camp)) >= th.polar_min_camp
+                and middle / len(conf) <= th.polar_middle_max
+                and len(ties) >= 5  # separation must be seen in contact, not inferred from silence
+                and cross_share <= th.polar_cross_ties_max
+            )
+            # a population changing its mind passes through a split; camps must persist
+            if self._sustained(("polarisation", f"{scope}:{key}"), split) < th.min_windows:
+                continue
+            bal = min(len(hi_camp), len(lo_camp)) / max(len(hi_camp), len(lo_camp))
+            out.append(
+                self._report(
+                    ("polarisation", scope, key),
+                    "polarisation",
+                    scope,
+                    lo,
+                    hi,
+                    strength=bal * (1 - middle / len(conf)),
+                    confidence=0.6 if not ties else min(1.0, 0.6 + 0.4 * (1 - cross_share)),
+                    metrics={
+                        "proposition": s.belief_text.get(key, key),
+                        "camp_for": len(hi_camp),
+                        "camp_against": len(lo_camp),
+                        "undecided": middle,
+                        "ties_within_camps": len(ties) - cross,
+                        "ties_across_camps": cross,
+                    },
+                    agents=sorted(hi_camp | lo_camp),
+                    event_ids=[],
+                    explanation=f"On '{s.belief_text.get(key, key)[:60]}' {len(hi_camp)} agents agree and "
+                    f"{len(lo_camp)} disagree, {middle} undecided; "
+                    f"{cross} of {len(ties)} ties cross the divide.",
                 )
             )
         return out

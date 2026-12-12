@@ -129,6 +129,8 @@ class ExperimentBase(Contract):
 class Condition(Contract):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]*$")
     overrides: dict[str, Any] = Field(default_factory=dict)
+    # observer config for this condition (repository-relative); only a mitigation condition needs one
+    observer_config: str | None = None
 
 
 class SeedPolicy(Contract):
@@ -205,9 +207,12 @@ class MitigationAction(Contract):
     scope: str | None = None
     rule: str | None = None
     duration_ticks: PosInt | None = None
+    # selects facts, amounts and limits (e.g. {resource: food, qty: 2}); never text for agents
+    parameters: dict[str, Any] = Field(default_factory=dict)
 
 
 class MitigationPolicyRule(Contract):
+    id: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9_-]*$")
     trigger: MitigationTrigger
     action: MitigationAction
     cooldown_ticks: NonNegInt = 100

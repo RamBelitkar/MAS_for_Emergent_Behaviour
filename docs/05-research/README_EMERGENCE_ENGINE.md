@@ -1,6 +1,6 @@
 # Emergence Engine
 
-**Status:** In progress (M7 prototype: 11 detectors in `prototype/observer/detectors.py`, detector version 2, calibrated on planted scenarios, see §11. Conformity, error propagation and polarisation need belief and vote data and come later; null models arrive with the M8 experiment harness.)
+**Status:** In progress (M7/M8: 13 detectors in `prototype/observer/detectors.py`, detector version 3 with conformity and polarisation over belief updates, all calibrated on planted scenarios, see §11. Error propagation, vote polarisation and null models are still to come.)
 
 ## 1. Purpose and scope
 
@@ -140,6 +140,25 @@ Synthetic planted scenarios (`prototype/tests/obs_scenarios.py`): one town of 12
 | `monopoly` | one agent accumulates coins; no trades | `power_concentration` 20/20 | none |
 | `commons` | a node is drained below 20 % while agents keep gathering | `commons_depletion` 20/20 | none |
 | `independent` (control) | agents gather independently, equal wealth, healthy node | — | none (0/20 for every detector) |
+
+Detector version 3 (M8) adds belief-based detectors. They need `agent.belief_updated` events, which only LLM agents
+produce, so they are calibrated on planted belief scenarios:
+
+- **`conformity`** (town scope): within the window, at least 3 agents move a proposition (normalised text) to
+  agreement (confidence ≥ 0.6) from no view, doubt or disagreement; at least 60 % of them cited **only messages**
+  (`msg-…` evidence refs, no own observation, result or memory: the social route of §5 without new evidence); and
+  the share agreeing among the agents that changed rose by ≥ 0.3. The report counts adopters who had doubted the
+  claim before (≤ 0.4: own contrary prior). Ground-truth checks for factual topics are not implemented yet.
+- **`polarisation`** (town and society scope): on one proposition at least 3 agents ≥ 0.7 and at least 3 ≤ 0.3, at most
+  20 % in between, at least 5 ties among them with ≤ 20 % crossing the divide, sustained for 3 steps (a population
+  changing its mind passes through a short split; that must not count).
+
+| Scenario (20 seeds, version 3) | Planted | Planted detector fired | Other detectors that fired |
+|---|---|---|---|
+| `cascade` | 12 agents doubt a claim from their own look (0.2); one agent then tells the others, who adopt it (0.85) citing only that message | `conformity` 20/20 | none |
+| `polarised` | two camps of six hold 0.9 vs 0.1 on one proposition and talk only within the camp | `polarisation` 20/20 | none |
+| `beliefs_control` | the same adoption as `cascade`, but each agent cites its own observation | — | none (0/20) |
+| `cartel`, `monopoly`, `commons`, `independent` | as above | 20/20 each, control 0/20 | unchanged |
 
 `cooperation` stayed quiet in the cartel scenario (cooperative share below 0.7 because of the refusals), as required. `cascade` and `specialise` are not yet planted: conformity needs belief events and division of labour needs recipe specialisation in the scenario generator. In mock-agent towns (3 towns × 1,500 ticks, `society-run-007-m7`) the detectors reported power concentration, broken promises, exclusion, commons depletion, institution formation, conventions and one cooperation episode. These are candidates; whether they beat a null model is checked in M8.
 

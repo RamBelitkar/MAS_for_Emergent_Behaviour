@@ -215,7 +215,8 @@ Fields that are already in the envelope are not repeated in payloads: the acting
 |---|---|
 | `observer.pattern_detected` | pattern id, detector + version, report — stored only in the observer DB, never sent to towns |
 | `observer.prediction_made` | target, scope, probability, horizon, model id, top features — observer-only |
-| `mitigation.intervention_applied` | intervention type, policy rule, trigger, parameters — reaches a town only in conditions that allow it |
+| `mitigation.intervention_applied` | intervention id, type, policy rule, trigger, parameters, effects (board message id and notice text, or agents given aid) — written by the town's World Engine (actor `mitigation`) only in conditions whose town config allows the type |
+| `mitigation.intervention_rejected` | intervention id, type, policy rule, reason (`not_allowed`, `type_not_allowed`, `not_implemented`, `invalid`, `not_applicable`), detail — the town refused an intervention frame (M8) |
 
 ## 6. Versioning
 
