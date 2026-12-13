@@ -1,0 +1,12 @@
+# Embedding model for agent memory (README_AGENT_MEMORY §5). Install: ollama pull nomic-embed-text
+model_profile:
+  id: embed-nomic
+  role: embedding
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: nomic-embed-text
+  family: nomic-embed
+  params_b: 0.14
+  license: Apache-2.0
+  vram_gb: 0.5
+  structured_output: none

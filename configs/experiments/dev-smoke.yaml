@@ -1,0 +1,20 @@
+# Development experiment: isolated vs connected towns with mock agents (README_EXPERIMENT_PROTOCOL §3).
+experiment:
+  id: dev-smoke
+  title: Isolated vs connected towns (mock agents, development only)
+  hypotheses: [H3]
+  base:
+    simulation: simulation/default.yaml
+    towns: [towns/town-a.yaml, towns/town-b.yaml, towns/town-c.yaml]
+  conditions:
+    - id: isolated
+      overrides: { network.topology: none }
+    - id: connected
+      overrides: { network.topology: full_mesh }
+  repeats: 3
+  seeds: { strategy: sequential, start: 1000 }
+  max_ticks: 200
+  primary_metrics: [cross_town_tie_share]
+  # manipulation check: did the towns hear from each other at all? (added after the M8 pilot showed
+  # that mock agents never form direct cross-town ties; see docs/experiments/dev-smoke.md)
+  secondary_metrics: [cross_town_messages]

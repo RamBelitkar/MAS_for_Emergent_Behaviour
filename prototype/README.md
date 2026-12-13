@@ -1,93 +1,61 @@
-# LLM multi-agent reliability testbed
+# Observer station (M7, M8)
 
-The implementation for the survey *Toward Real-Time Reliability in LLM-Based Multi-Agent Systems*.
-LLM agents on the lab PCs play a survival game: they harvest from a shared pool, lend, repay and steal.
-The laptop runs the game, logs every event, and runs a **monitor** that implements the survey's reference
-loop (Section 10.2): **observe → detect → predict → attribute → respond**.
+The monitoring phase of MAS for Emergent Behaviour. Towns push copies of their events to this observer; it rebuilds the society, computes emergence metrics, flags pattern candidates, warns about agents at risk and explains why agents went down. It is **passive**: it sends nothing to towns except handshake replies, acks and resend requests, and its recommendations are recorded, never applied.
 
+Design: [README_OBSERVER_SYSTEM](../docs/05-research/README_OBSERVER_SYSTEM.md), [README_EMERGENCE_ENGINE](../docs/05-research/README_EMERGENCE_ENGINE.md), [README_EMERGENCE_METRICS](../docs/05-research/README_EMERGENCE_METRICS.md), [README_PREDICTION_ENGINE](../docs/05-research/README_PREDICTION_ENGINE.md), [README_GLOBAL_DASHBOARD](../docs/06-desktop/README_GLOBAL_DASHBOARD.md).
+
+```text
+ town-a ─┐  signed batches (WS, town dials out)            ┌─ Society · Patterns · Predictions
+ town-b ─┼─► observer/ingest ─► store ─► monitor ─► api ───┤   Towns (pixel) · System
+ town-c ─┘    acks/resend only      society → metrics       └─ frontend/ (served at :8302), electron/ shell
+                                    → detectors → predictor → recommendations (recorded only)
 ```
-Lab PC 1-3 (Ollama, 2 agents each)  ──LAN──►  Laptop: world server + monitor + dashboard
-```
 
-## Run it on one laptop (no LLM needed)
-
-First time (needs Python 3.10+ and Node.js 18+):
-```bash
-pip install -r requirements.txt
-cd frontend && npm install && npm run build && cd ..
-```
-Then, every time:
-```bash
-python -m uvicorn backend.server:app --port 8000     # from this folder
-```
-Open http://localhost:8000 → **New game** → *Preset: mock agents* → **Start game**.
-The mock agents are scripted (honest, thief, lender, opportunist) so everything can be built and
-tested before the lab.
-
-Desktop app (optional): `cd electron && npm install && npm start` (it starts the backend itself).
-
-UI development with hot reload: run the backend, then `cd frontend && npm run dev` and open http://localhost:5173.
-After UI changes, `npm run build` so the backend serves the new version.
-
-## Run it in the lab
-
-On each lab PC (8 GB RAM, CPU only):
-1. Install Ollama, then `ollama pull qwen2.5:3b` (or `llama3.2:3b`, `gemma2:2b`; use `qwen2.5:1.5b` if slow).
-2. Set the environment variable `OLLAMA_HOST=0.0.0.0` and restart Ollama, so the laptop can reach it.
-3. Allow inbound TCP port **11434** in Windows Firewall.
-
-On the laptop: **New game** → *Preset: lab PCs*, replace `PC1-IP` etc. with the real addresses
-(`ipconfig` on each PC), press **Check PCs**, then **Start game**. Set *Round delay* to 0: the LLMs are slow enough.
-
-## Batches of games (experiments)
-
-```bash
-python -m backend.headless --games 10 --label baseline
-python -m backend.headless --games 10 --governor --label governor
-python -m backend.headless --games 10 --no-steal --label no-steal
-```
-Every event of every game is stored in `data/events.db` (SQLite, tables `games` and `events`), with the
-experiment label, for analysis.
-
-## Analysis (for the paper)
-
-```bash
-python -m analysis.train_predictor --db data/events.db     # death predictor: formula vs logistic vs boosted trees
-python -m analysis.report --db data/events.db --baseline baseline   # compare experiment conditions
-```
-Outputs go to `analysis/out/`: `report.md` (tables + figures), `conditions.csv`, `games.csv`,
-`predictor_metrics.json` and `fig_*.png`. Cross-validation splits by game, so no game is in both
-training and test data. The trained model is saved as `death_model.joblib`; choose
-**Death predictor → Trained model** in New game to use it live.
-
-`data/mock.db` holds 90 scripted games (labels baseline / governor / no-steal) for testing the
-pipeline: `python -m analysis.report --db data/mock.db`. Its numbers are **not findings**.
-Retrain the predictor on LLM games before using it for results.
-
-## Where things are
-
-| File | What it does |
+| Folder | What |
 |---|---|
-| `backend/config.py` | Game settings and agent list (mock and lab layouts) |
-| `backend/agents.py` | Ollama agent (prompt, JSON schema) and scripted mock agent |
-| `backend/world.py` | The game: points ledger, rules, loans, thefts, deaths. Agents only *request* actions |
-| `backend/monitor.py` | Detectors, death predictor (lead time, precision, recall), attribution, governor |
-| `backend/runner.py` | Wires world → event log → monitor; measures monitor cost per round |
-| `backend/server.py` | FastAPI + WebSocket for the dashboard |
-| `backend/headless.py` | Runs batches of games without the UI |
-| `backend/features.py` | Per-agent features, shared by the live monitor and the analysis |
-| `analysis/` | Predictor training and experiment report |
-| `frontend/` | React dashboard (agent cards, interaction graph, alerts, messages, death reports, metrics, PCs) |
-| `electron/` | Desktop wrapper |
+| `observer/` | Python package: `ingest` (link + validation), `store` (SQLite), `society` (derived state), `metrics`, `detectors`, `predictor`, `monitor`, `api`, `__main__` |
+| `frontend/` | React dashboard (pixel HUD theme); reuses the town app's pixel renderer from `apps/desktop/renderer/src/pixel` |
+| `electron/` | window that starts the observer if needed and shows the dashboard |
+| `configs/observer.yaml` | ports, storage, keys, allowed towns, windows, detector thresholds (`thresholds:`) |
+| `tests/` | crypto copy, link end to end (restart, keys, passivity), planted-pattern calibration, live predictor check |
+| `legacy/` | the first single-world prototype, unchanged |
 
-## The monitor sees only events
+## Run
 
-`Monitor` receives the same event stream that is written to the log and never reads the world's
-state. Its interventions go back through `World.submit_command`. This keeps the separation the
-survey asks for: an external monitor whose overhead (`monitor_cost`) and accuracy can be measured.
+From the repo root, with the project's virtual environment (`pip install -e '.[dev]'`):
 
-## Not done yet
+```bash
+# once: keys (git-ignored) for the observer and each town
+.venv/bin/python -m mas.keys new --id observer
+.venv/bin/python -m mas.keys new --id town-a        # town-b, town-c …
+(cd prototype/frontend && npm install && npm run build)
 
-- Optional LLM judge on the laptop GPU to read messages for deception and threats, compared with the
-  rule-based detectors on speed and accuracy.
-- Detector accuracy against hand-labelled LLM behaviour (e.g. was a "broken promise" really a lie?).
+# the observer: towns connect to :8301, dashboard on http://127.0.0.1:8302
+(cd prototype && ../.venv/bin/python -m observer)
+#   or in a window:  apps/desktop/node_modules/.bin/electron prototype/electron
+
+# towns push to it (one run id for the whole society)
+.venv/bin/python -m mas.town --config configs/towns/town-a.yaml --network --run-id society-run-001-dev \
+    --observer ws://127.0.0.1:8301 --observer-key ed25519:file:keys/observer.pub
+```
+
+For the lab PCs, `python -m mas.lab init` writes `configs/lab-observer.yaml` (LAN listen address, the towns' public keys) and `python -m mas.lab start` runs the observer from it (docs/07-operations/README_DEPLOYMENT.md §3.1). By hand: on a LAN, set `listen.host` in `configs/observer.yaml` and give each town `network.observer: {url, public_key}`. The observer only accepts towns listed under `towns:` with their public keys. Options: `python -m observer --db PATH --listen-port N --api-port N --rebuild --quiet`. On start, every output is recomputed from the stored events with the current detector version.
+
+## Export, training and mitigation (M8)
+
+```bash
+# dataset from a stored run: Parquet + CSV tables, manifest, dataset card, health report
+(cd prototype && ../.venv/bin/python -m observer export --db PATH --out DIR)
+(cd prototype && ../.venv/bin/python -m observer import DIR --db NEW.sqlite)   # rebuild from a dataset
+.venv/bin/python -m mas.datasets verify DIR                                     # checksums + event checks
+# train a prediction model from exported runs (leave-one-run-out evaluation)
+(cd prototype && ../.venv/bin/python -m observer train DIR1 DIR2 ... --out ../models/prediction/NAME.json)
+```
+Set `prediction_model:` in the observer config to use a trained model. Mitigation is **off** by default: it needs `mitigation.enabled: true` in the observer config *and* allowed intervention types in the town's experiment condition (double opt-in). Interventions are signed, checked by the town and applied only through `mas/world/mitigation.py`; see [README_MITIGATION_ENGINE](../docs/05-research/README_MITIGATION_ENGINE.md). Experiments are normally driven by `python -m mas.experiments run`, which starts this observer itself.
+
+## Check
+
+```bash
+.venv/bin/python -m pytest prototype/tests            # also part of scripts/check.sh
+(cd prototype/frontend && npm run check)              # typecheck, token rule, build
+```

@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+
+# Generated / run data (never committed)
+build/
+data/
+runs/
+logs/
+datasets/
+
+# Secrets: town keys and local env files
+keys/
+*.key
+.env
+.env.*
+
+# Desktop app
+node_modules/
+apps/desktop/dist/
+
+# Lab setup files hold private keys (README_INSTALLATION)
+*.maslab

@@ -1,0 +1,20 @@
+# Mistral 7B Instruct v0.3. On a 6 GB GPU set context_window: 4096.
+# Install: ollama pull mistral:7b   (or: python -m mas.models pull mistral-7b)
+model_profile:
+  id: mistral-7b
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: mistral:7b
+  family: mistral
+  params_b: 7.2
+  license: Apache-2.0
+  vram_gb: 6.5
+  temperature: 0.7
+  top_p: 0.9
+  max_output_tokens: 800
+  context_window: 8192
+  timeout_s: 120
+  retries: 2
+  structured_output: json_schema
+  max_concurrency: 4

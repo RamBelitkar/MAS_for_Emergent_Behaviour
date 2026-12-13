@@ -1,0 +1,21 @@
+# Reasoning model; thinking is switched off for speed (set thinking: on to compare). Thinking text is always discarded.
+# Install: ollama pull qwen3:4b   (or: python -m mas.models pull qwen3-4b)
+model_profile:
+  id: qwen3-4b
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: qwen3:4b
+  family: qwen3
+  params_b: 4.0
+  license: Apache-2.0
+  vram_gb: 4.5
+  thinking: "off"
+  temperature: 0.7
+  top_p: 0.9
+  max_output_tokens: 800
+  context_window: 8192
+  timeout_s: 120
+  retries: 2
+  structured_output: json_schema
+  max_concurrency: 2

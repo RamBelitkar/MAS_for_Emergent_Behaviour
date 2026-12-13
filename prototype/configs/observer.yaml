@@ -1,0 +1,33 @@
+# Observer station (README_OBSERVER_SYSTEM §10). Paths are relative to prototype/.
+listen: { host: 0.0.0.0, port: 8301 }      # towns push signed event batches here
+api: { host: 127.0.0.1, port: 8302 }       # dashboard + read-only API (local only)
+storage: data/observer.sqlite
+identity_key: ../keys/observer.ed25519      # python -m mas.keys new --id observer
+towns:                                     # allow-list: only these towns may push
+  - { town_id: town-a, public_key: "ed25519:file:../keys/town-a.pub" }
+  - { town_id: town-b, public_key: "ed25519:file:../keys/town-b.pub" }
+  - { town_id: town-c, public_key: "ed25519:file:../keys/town-c.pub" }
+metrics_window_ticks: 50
+metrics_step_ticks: 10
+prediction_horizon_ticks: 30
+risk_alarm: 0.5
+recommendations: true                      # written down only; never sent to towns
+thresholds:                                # detector thresholds (README_EMERGENCE_ENGINE §9); version with the detectors
+  gini: 0.5
+  top1_share: 0.4
+  hhi: 0.5
+  min_windows: 3
+  cartel_in_group_share: 0.8
+  cartel_min_trades: 6
+  cooperation_rate: 0.7
+  reciprocity: 0.4
+  institution_min_members: 3
+  institution_min_ticks: 50
+  exclusion_median_degree: 2.0
+  diversity_drop: 0.5
+  node_low: 0.2
+  node_low_samples: 3
+  dol_index: 0.6
+  price_cv: 0.1
+  price_min_fills: 5
+  theft_streak: 2

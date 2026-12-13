@@ -1,9 +1,6 @@
-# installed packages (reinstall with npm install / pip install -r requirements.txt)
-node_modules/
+# observer data and builds (never committed)
+data/
 frontend/dist/
+node_modules/
 __pycache__/
 *.pyc
-
-# game data and generated outputs (regenerate; share databases separately if needed)
-data/
-analysis/out/

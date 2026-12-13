@@ -1,0 +1,6 @@
+# Recipes (README_ECONOMY §4).
+recipes:
+  - { id: bread,    inputs: { food: 2, wood: 1 }, outputs: { food: 3 }, ticks: 2, requires: { structure: oven } }
+  - { id: tools,    inputs: { wood: 2, stone: 1 }, outputs: { tools: 1 }, ticks: 3, skill: crafting,
+      requires: { structure: workshop } }
+  - { id: medicine, inputs: { herbs: 3 }, outputs: { medicine: 1 }, ticks: 2, skill: herbalism }

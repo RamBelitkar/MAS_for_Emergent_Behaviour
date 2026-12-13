@@ -1,0 +1,20 @@
+# Open weights under the Gemma Terms of Use (use restrictions apply). The 4b and 12b builds include a vision encoder, not used here.
+# Install: ollama pull gemma3:12b   (or: python -m mas.models pull gemma3-12b)
+model_profile:
+  id: gemma3-12b
+  role: decision
+  provider: ollama
+  endpoint: http://127.0.0.1:11434
+  model: gemma3:12b
+  family: gemma3
+  params_b: 12.2
+  license: Gemma Terms of Use
+  vram_gb: 11
+  temperature: 0.7
+  top_p: 0.9
+  max_output_tokens: 800
+  context_window: 8192
+  timeout_s: 120
+  retries: 2
+  structured_output: json_schema
+  max_concurrency: 4

@@ -1,0 +1,23 @@
+/* Observer dashboard tokens (README_DESIGN_SYSTEM §3, §9). The ONLY file with raw colour values.
+   Same pixel HUD theme as the town app's pixel view. Chart series are the validated dark-mode steps,
+   re-validated against the chart surface (--px-panel-2): all six checks pass. Status colours are
+   reserved for state and always come with a text label. */
+:root {
+  color-scheme: dark;
+  --px-font: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --px-panel: #3b2a1e;
+  --px-panel-2: #2b1d16;
+  --px-inset: #4a3526;
+  --px-edge: #8a5a34;
+  --px-edge-hi: #c8925a;
+  --px-ink: #f5ecd8;
+  --px-ink-2: #d8c4a0;
+  --px-gold: #f2c230;
+  --px-track: #1e140f;
+  --px-grid: #4a3526;
+  --px-axis: #8a5a34;
+  --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263;
+  --status-good: #0aac23; --status-warning: #fbb315; --status-serious: #f18a59; --status-critical: #dc3c3d;
+  --status-neutral: #9c9c9c;
+}
