@@ -89,3 +89,23 @@ tr.selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--accent);
 .tile-note { font-size: var(--fs-sm); color: var(--ink-2); }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover { background: var(--hover); }
+
+/* setup screen of the installed app (README_INSTALLATION §4-5) */
+.setup { height: 100%; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: var(--sp-5); }
+.setup-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-5); width: 760px; max-width: 100%; }
+.setup-card h1 { font-size: var(--fs-xl); margin: 0 0 var(--sp-2); }
+.setup-card h2 { font-size: var(--fs-lg); margin: 0 0 var(--sp-2); }
+.setup-card .muted { color: var(--ink-2); }
+.setup-card .small { font-size: var(--fs-sm); }
+.setup-card code { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.setup-choices { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-4); margin-top: var(--sp-4); }
+.setup-choices section { border: 1px solid var(--grid); border-radius: var(--radius); padding: var(--sp-4); }
+.setup-form { border-collapse: collapse; margin: var(--sp-3) 0; }
+.setup-form th { text-align: left; font-weight: 600; padding: var(--sp-1) var(--sp-4) var(--sp-1) 0; }
+.setup-form td { padding: var(--sp-1) 0; }
+.setup-form input { width: 220px; }
+.setup-actions { display: flex; gap: var(--sp-2); justify-content: flex-end; margin-top: var(--sp-4); }
+.setup-files { padding-left: var(--sp-5); }
+.setup-msg { white-space: pre-wrap; margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--page); font-size: var(--fs-sm); }
+.setup-msg.critical { box-shadow: inset 4px 0 0 var(--status-critical); }
+.setup-msg.good { box-shadow: inset 4px 0 0 var(--status-good); }

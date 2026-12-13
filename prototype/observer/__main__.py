@@ -91,7 +91,8 @@ async def _serve(cfg, store, monitor, signer, keys, args) -> int:  # type: ignor
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, stop.set)
+        with contextlib.suppress(NotImplementedError):  # Windows: no loop signal handlers
+            loop.add_signal_handler(sig, stop.set)
     task = asyncio.create_task(server.serve())
     if not args.quiet:
         print(f"observer: towns push to ws://{cfg.listen.host}:{ingest.port}", flush=True)

@@ -11,6 +11,7 @@ import type { ServiceState } from "./ipc";
 
 export type Settings = {
   python: string;
+  pythonArgs?: string[]; // what runs the town service: default ["-m", "mas.town"]; packaged: ["town"] (mas-node)
   repo: string;
   config: string;
   db?: string;
@@ -89,7 +90,7 @@ export class TownService {
     const token = randomBytes(32).toString("base64url");
     mkdirSync(dirname(this.logFile), { recursive: true });
     const out = openSync(this.logFile, "a");
-    const args = ["-m", "mas.town", "--config", this.settings.config, "--serve", "--api-port", String(this.settings.apiPort)];
+    const args = [...(this.settings.pythonArgs ?? ["-m", "mas.town"]), "--config", this.settings.config, "--serve", "--api-port", String(this.settings.apiPort)];
     const db = this.settings.db;
     const dbPath = db ? (isAbsolute(db) ? db : join(this.settings.repo, db)) : undefined; // relative to the repo (cwd)
     const resume = dbPath !== undefined && existsSync(dbPath);
@@ -104,6 +105,7 @@ export class TownService {
       cwd: this.settings.repo,
       env: { ...process.env, MAS_LOCAL_TOKEN: token },
       detached: true, // the town outlives the window and the app
+      windowsHide: true, // no console window on Windows
       stdio: ["ignore", out, out],
     });
     closeSync(out);

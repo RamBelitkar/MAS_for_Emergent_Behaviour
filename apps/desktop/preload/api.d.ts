@@ -14,12 +14,22 @@ export interface MasBridge {
   control(action: RunCommand, reason?: string): Promise<unknown>;
   stream: { info(): Promise<{ url: string }> };
   app: {
-    info(): Promise<{ mode: "town"; service: ServiceState; config: string; display: boolean }>;
+    info(): Promise<{ mode: "town" | "setup"; service: ServiceState; config: string; display: boolean }>;
     restartService(): Promise<ServiceState>;
     quit(stopTown: boolean): Promise<void>;
     onServiceState(fn: (s: ServiceState) => void): () => void;
   };
+  /** Setup screen of the installed app (README_INSTALLATION §4-5). */
+  lab: {
+    info(): Promise<{ home: string; addresses: string[]; setupDir: string }>;
+    importSetup(): Promise<{ ok: boolean; message: string }>;
+    create(args: { towns: { id: LabTownId; host: string }[]; observer: string }): Promise<{ ok: boolean; message: string; files: string[]; folder: string }>;
+    openSetupFolder(): Promise<void>;
+    relaunch(): Promise<void>;
+  };
 }
+
+export type LabTownId = "town-a" | "town-b" | "town-c";
 
 declare global {
   interface Window {

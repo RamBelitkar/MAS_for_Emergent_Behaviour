@@ -1,0 +1,18 @@
+# Builds the Windows installer on a GitHub-hosted Windows machine (README_INSTALLATION §7.3).
+# Run it from the Actions tab ("Run workflow"); download MAS-Lab-Setup from the run's artifacts.
+name: package-windows
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MAS-Lab-Setup
+          path: build/installer/*.exe

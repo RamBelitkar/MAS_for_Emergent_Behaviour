@@ -112,6 +112,7 @@ Note: [prototype/legacy/MAPPING_TO_ARCHITECTURE.md](prototype/legacy/MAPPING_TO_
 |---|---|
 | [README_TESTING](docs/07-operations/README_TESTING.md) | Test levels, research-specific tests |
 | [README_REPRODUCIBILITY](docs/07-operations/README_REPRODUCIBILITY.md) | Manifests, seeds, reruns |
+| [README_INSTALLATION](docs/07-operations/README_INSTALLATION.md) | **Step-by-step lab setup with the installer** (one .exe per PC + a setup file) |
 | [README_DEPLOYMENT](docs/07-operations/README_DEPLOYMENT.md) | Installing and running across PCs |
 | [README_CONFIGURATION](docs/07-operations/README_CONFIGURATION.md) | Config files, precedence, validation |
 | [README_DATABASE](docs/07-operations/README_DATABASE.md) | SQLite schemas, event log, migrations |

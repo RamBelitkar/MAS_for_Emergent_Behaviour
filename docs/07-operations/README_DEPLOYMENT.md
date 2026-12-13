@@ -16,6 +16,8 @@ How to install and run the system on the lab PCs: town PCs with GPUs, the observ
 
 ## 3. Install (every PC)
 
+**Lab PCs: use the installer.** [README_INSTALLATION](README_INSTALLATION.md) is the step-by-step guide: one installer for every PC (no Python or Node.js needed), one setup file per PC, set up from the app's screen. The steps below are for development machines and for running from source.
+
 ```bash
 git clone <repo> mas && cd mas
 # Python

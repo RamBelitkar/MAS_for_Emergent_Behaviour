@@ -10,6 +10,11 @@ export const CH = {
   appRestart: "mas:app:restart-service",
   appQuit: "mas:app:quit",
   serviceState: "mas:service:state",
+  labInfo: "mas:lab:info",
+  labImport: "mas:lab:import",
+  labCreate: "mas:lab:create",
+  labOpenSetupFolder: "mas:lab:open-setup-folder",
+  labRelaunch: "mas:lab:relaunch",
 } as const;
 
 // GET paths the renderer may read: /status, /agents, /agents/<id>, /world, /metrics/local, /events?...
@@ -24,6 +29,13 @@ export const ApiPath = z.string().max(300).refine((p) => {
 export const ControlArgs = z.object({
   action: z.enum(["start", "pause", "resume", "stop"]),
   reason: z.string().max(200).optional(),
+});
+
+// setup screen: the monitoring PC types the towns' addresses once
+const HOST = z.string().min(1).max(253).regex(/^[A-Za-z0-9.-]+(?::\d{1,5})?$/, "use an IP address or host name");
+export const LabCreateArgs = z.object({
+  towns: z.array(z.object({ id: z.enum(["town-a", "town-b", "town-c"]), host: HOST })).min(1).max(3),
+  observer: HOST,
 });
 
 export const QuitArgs = z.object({ stopTown: z.boolean() });

@@ -24,3 +24,6 @@ keys/
 # Desktop app
 node_modules/
 apps/desktop/dist/
+
+# Lab setup files hold private keys (README_INSTALLATION)
+*.maslab
