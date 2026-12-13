@@ -51,11 +51,24 @@ Screenshots from a three-town run on one PC with town-b, town-c and the observer
 | Tab | Content |
 |---|---|
 | **Timeline** | live event feed with filters (type, agent, location), click → event detail with causes; pause auto-scroll |
+| **Interactions** | interaction rate over time, interactions by kind, residents ranked by interactions (§3.1) |
 | **Economy** | resource levels per node, inventories totals, market order book and price chart per resource, trade list |
 | **Relationships** | force-directed graph of the town (edge type selectable: communication, trade, trust, help, harm) |
 | **Institutions** | institutions with members, charter, treasury; open proposals and vote progress; rules in force |
 | **Messages** | conversations (all channels) — research view; marks private messages as private |
 | **System** | tick rate, decision queue, in-flight decisions, model latency/invalid rate, deferrals, outbox sizes, peer status, disk |
+
+### 3.1 Interaction rate
+
+How much residents act towards each other; the line goes up when they interact more and down when they interact less. Served by `GET /metrics/interactions` (`mas/town/interactions.py`), a descriptive count like the rest of the town screen, not an observer metric.
+
+- **Interaction**: one resident acting towards another. A message to someone (direct, nearby, group or cross-town direct; board posts address nobody and are not counted) counts once per recipient; a committed trade once per pair of residents; a gift, a promise (`commitment.made`) and a theft attempt once each. Both residents count it in their own totals.
+- **Window**: half a day (`ticks_per_day / 2`, 12 ticks by default). Only completed windows are plotted.
+- **Rate**: interactions per active resident per day = interactions in the window ÷ active residents × windows per day. Dividing by active residents keeps a bigger town from looking more interactive just because it is bigger.
+- **Smoothed rate**: the rate averaged over the last four windows (two days). This is the main line and the HUD value, because a single half-day holds few interactions and jumps around; the raw half-day rate is drawn next to it.
+- Shown in the **Interactions** tab (tiles: smoothed rate with its change since half a day ago, interactions in the last window, interactions with other towns, active residents with no interaction; the two line charts; residents ranked by interactions in the last window with totals and distinct partners) and as a sparkline panel in the pixel view (§8).
+
+Screenshots from a mock-agent run: [Interactions tab](screenshots/18-interactions-tab.png), [pixel view panel](screenshots/19-interaction-rate-pixel.png). With mock agents the rate stays low (about 0.5 per resident per day) because their rules talk and trade rarely; LLM agents are expected to differ, which is what the chart is for.
 
 ## 4. Operator controls
 
@@ -89,6 +102,8 @@ The default view of the town app since M7 (the header's **Town / Dashboard** swi
 │ goods made, thefts   │  where they are, show bubbles (coin, talk, hammer, Zz, !) │ health/energy/needs,    │
 │ (last 100 ticks)     │  name plates: "Market · 2 here · 2 on the road"           │ goal, inventory,        │
 │ resource node levels │  day/night light, seasons, rain/snow   [+][−][⤢]  ┌minimap┐│ relationships, skills   │
+├ INTERACTION RATE ────┤                                                   └───────┘│ (or the resident list)  │
+│ 0.5 /resident/day ▲  │  (sparkline of the 2-day average, §3.1)                    │                         │
 ├ AGENT ACTIVITY ──────┤                                                   └───────┘│ (or the resident list)  │
 │ "Resident 002 traded 2 food to Resident 011 for 1 wood" …                         │                         │
 └──────────────────────┴────────────────────────────────────────────────────────────┴─────────────────────────┘

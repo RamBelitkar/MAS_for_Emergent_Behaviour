@@ -13,7 +13,8 @@ function ticks(max: number, n = 4): number[] {
   return Array.from({ length: Math.floor(max / nice) + 1 }, (_, i) => i * nice);
 }
 
-export function LineChart({ data, series, unit = "", height = H }: { data: Point[]; series: string[]; unit?: string; height?: number }) {
+export function LineChart({ data, series, unit = "", height = H, decimals }: { data: Point[]; series: string[]; unit?: string; height?: number; decimals?: number }) {
+  const dp = decimals ?? (unit ? 1 : 0);
   const [hover, setHover] = useState<number | null>(null);
   const [table, setTable] = useState(false);
   const { x, y, yTicks } = useMemo(() => {
@@ -33,6 +34,15 @@ export function LineChart({ data, series, unit = "", height = H }: { data: Point
   const hp = hover != null ? data[hover] : null;
   const labelEnds = series.length <= 4;
   const last = data[data.length - 1]!;
+  // end labels: keep at least 13px apart so series ending at the same value stay readable
+  const labelY: Record<string, number> = {};
+  {
+    const order = series.map((s) => ({ s, y: y(last.values[s] ?? 0) })).sort((a, b) => a.y - b.y);
+    let prev = -Infinity;
+    for (const o of order) { const v = Math.max(o.y, prev + 13); labelY[o.s] = v; prev = v; }
+    const over = prev - (height - PAD.b + 4);
+    if (over > 0) for (const o of order) labelY[o.s] = labelY[o.s]! - over;
+  }
 
   return (
     <div className="chart">
@@ -52,7 +62,7 @@ export function LineChart({ data, series, unit = "", height = H }: { data: Point
             <thead><tr><th className="num">tick</th>{series.map((s) => <th key={s} className="num">{s}</th>)}</tr></thead>
             <tbody>
               {[...data].reverse().slice(0, 200).map((p) => (
-                <tr key={p.tick}><td className="num">{p.tick}</td>{series.map((s) => <td key={s} className="num">{fmt(p.values[s], unit ? 1 : 0)}</td>)}</tr>
+                <tr key={p.tick}><td className="num">{p.tick}</td>{series.map((s) => <td key={s} className="num">{fmt(p.values[s], dp)}</td>)}</tr>
               ))}
             </tbody>
           </table>
@@ -83,7 +93,7 @@ export function LineChart({ data, series, unit = "", height = H }: { data: Point
               d={data.map((p, j) => `${j ? "L" : "M"}${x(p.tick).toFixed(1)},${y(p.values[s] ?? 0).toFixed(1)}`).join("")} />
           ))}
           {labelEnds && series.map((s, i) => (
-            <text key={s} x={W - PAD.r + 6} y={y(last.values[s] ?? 0) + 4} fontSize={11} fill="var(--ink)">
+            <text key={s} x={W - PAD.r + 6} y={(labelY[s] ?? y(last.values[s] ?? 0)) + 4} fontSize={11} fill="var(--ink)">
               <tspan fill={color(i)}>●</tspan> {s}
             </text>
           ))}
@@ -101,7 +111,7 @@ export function LineChart({ data, series, unit = "", height = H }: { data: Point
         <div className="tooltip" style={{ left: `${(x(hp.tick) / W) * 100}%`, top: 24 }}>
           <div className="muted">tick {hp.tick}</div>
           {series.map((s, i) => (
-            <div key={s} className="row"><span className="dot" style={{ background: color(i) }} />{s}<span className="grow" /> <b>{fmt(hp.values[s], unit ? 1 : 0)}{unit}</b></div>
+            <div key={s} className="row"><span className="dot" style={{ background: color(i) }} />{s}<span className="grow" /> <b>{fmt(hp.values[s], dp)}{unit}</b></div>
           ))}
         </div>
       )}

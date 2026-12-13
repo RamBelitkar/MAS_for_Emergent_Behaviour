@@ -24,11 +24,13 @@ from mas.contracts.api import (
     AgentSummary,
     ControlCommand,
     EventsPage,
+    InteractionSeries,
     LocalMetrics,
     TownStatus,
     WorldView,
 )
 from mas.town import views
+from mas.town.interactions import InteractionTracker
 from mas.town.service import TownService
 
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
@@ -124,6 +126,12 @@ def create_app(service: TownService) -> FastAPI:
     @app.get("/metrics/local", dependencies=[Depends(auth)])
     async def get_metrics() -> LocalMetrics:
         return views.local_metrics(rt)
+
+    interactions = InteractionTracker(rt)
+
+    @app.get("/metrics/interactions", dependencies=[Depends(auth)])
+    async def get_interactions() -> InteractionSeries:
+        return interactions.series()
 
     @app.websocket("/stream")
     async def stream(ws: WebSocket) -> None:

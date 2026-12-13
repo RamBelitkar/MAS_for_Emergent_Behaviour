@@ -81,6 +81,7 @@ One definition for every term used across the documentation. When another docume
 
 | Term | Definition |
 |---|---|
+| **Interaction rate** | Interactions between residents (messages to someone, trades, gifts, promises, theft attempts) per active resident per day, counted in half-day windows and shown on the town screen as a 2-day average. A descriptive count, not an observer metric. See [README_TOWN_DASHBOARD](../06-desktop/README_TOWN_DASHBOARD.md) §3.1. |
 | **Event** | An immutable, structured record of something that happened. See [README_EVENT_PROTOCOL](../04-network/README_EVENT_PROTOCOL.md). |
 | **Observer** | The separate PC/process that receives copies of events and analyses them. Passive (read-only) unless an experiment enables mitigation. |
 | **Metric** | A number computed from events over a time window (e.g. Gini coefficient of wealth at tick 500). |

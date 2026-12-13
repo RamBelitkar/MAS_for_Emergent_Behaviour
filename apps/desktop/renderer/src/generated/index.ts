@@ -8,3 +8,4 @@ export type { WorldView } from "./WorldView";
 export type { LocalMetrics } from "./LocalMetrics";
 export type { EventsPage } from "./EventsPage";
 export type { EventEnvelope } from "./EventEnvelope";
+export type { InteractionSeries } from "./InteractionSeries";

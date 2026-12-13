@@ -72,6 +72,7 @@ FastAPI bound to `127.0.0.1` only.
 | `GET /events?after_seq=&types=` | paginated event log |
 | `WS /stream` | live events + periodic state deltas |
 | `GET /metrics/local` | simple town metrics for the town dashboard |
+| `GET /metrics/interactions` | interaction rate per half-day window and per resident ([README_TOWN_DASHBOARD](../06-desktop/README_TOWN_DASHBOARD.md) §3.1) |
 
 Operator commands that would change world state (e.g. give resources) do not exist in research mode. A `debug` mode allows them, marks the run `tainted: true`, and the observer excludes tainted runs from datasets.
 

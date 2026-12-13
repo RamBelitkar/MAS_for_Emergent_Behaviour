@@ -11,6 +11,7 @@ import { placeName, type Icon } from "../../pixel/scene";
 import { PixelCanvas, type PixelHandle } from "./PixelCanvas";
 import { Portrait, PxIcon } from "./PxIcon";
 import { toScene } from "./scene";
+import { ARROW, trend } from "../town/tabs/Interactions";
 
 const RECENT = 100; // ticks counted in the overview
 const DOWN = new Set(["incapacitated", "dead", "removed"]);
@@ -107,6 +108,7 @@ export function PixelView({ onDetails }: { onDetails(): void }) {
             </div>
           ))}
         </section>
+        <InteractionPanel />
         <section className="px-panel px-frame px-feed">
           <div className="px-title">Agent activity</div>
           <div className="px-feed-list">
@@ -258,3 +260,40 @@ function Roster({ agents, onPick }: { agents: AgentSummary[]; onPick(id: string)
   );
 }
 
+
+/** Interaction rate in the HUD: the line rises when residents act towards each other more. */
+function InteractionPanel() {
+  const s = useStore((st) => st.interactions);
+  const pts = (s?.points ?? []).slice(-48);
+  const t = trend(s);
+  const W = 240, H = 56;
+  const v = (p: (typeof pts)[number]) => p.rolling_per_resident_per_day ?? p.per_resident_per_day;
+  const max = Math.max(0.5, ...pts.map(v));
+  const xy = pts.map((p, i) => [pts.length > 1 ? (i / (pts.length - 1)) * W : 0, H - 2 - (v(p) / max) * (H - 6)] as const);
+  const line = xy.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+  return (
+    <section className="px-panel px-frame">
+      <div className="px-title">Interaction rate</div>
+      <div className="px-rate">
+        <b>{t ? fmt(t.now, 1) : "—"}</b>
+        <span className="px-dim">per resident / day</span>
+        <span className="grow" />
+        {t && t.word !== "first" && <span className={t.word === "down" ? "px-bad" : undefined}>{ARROW[t.word]} {t.word}</span>}
+      </div>
+      {pts.length >= 2 ? (
+        <svg className="px-spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+          aria-label={`Interaction rate over the last ${pts.length} half-days, now ${fmt(t?.now, 1)} per resident per day`}>
+          <line className="px-spark-base" x1={0} x2={W} y1={H - 1} y2={H - 1} />
+          <path className="px-spark-area" d={`${line}L${W},${H}L0,${H}Z`} />
+          <path className="px-spark-line" d={line} />
+          {pts.map((p, i) => (
+            <rect key={p.tick} x={xy[i]![0] - W / pts.length / 2} y={0} width={W / pts.length} height={H} fill="transparent">
+              <title>{`tick ${p.tick}: ${fmt(v(p), 1)} per resident per day, 2-day average (${p.interactions} interactions this half-day)`}</title>
+            </rect>
+          ))}
+        </svg>
+      ) : <div className="px-dim">The line starts after the first two half-days.</div>}
+      <div className="px-note">2-day average of messages, trades, gifts and promises between residents · one point per {s?.window_ticks ?? 12} ticks</div>
+    </section>
+  );
+}

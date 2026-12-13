@@ -79,3 +79,13 @@ tr.selected { background: var(--hover); box-shadow: inset 3px 0 0 var(--accent);
 .conn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--sp-2); border: 1px solid var(--border); border-radius: var(--radius-sm); white-space: nowrap; }
 .conn-large { font-size: var(--fs-md); padding: var(--sp-3) var(--sp-4); }
 .conn-large .dot { width: 10px; height: 10px; }
+
+/* Stat tiles (Interactions tab, README_TOWN_DASHBOARD §3.1) */
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-3); margin-bottom: var(--sp-2); }
+.tile { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--sp-2) var(--sp-3); background: var(--surface); }
+.tile-label { font-size: var(--fs-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.tile-value { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile-unit { font-size: var(--fs-sm); font-weight: 400; color: var(--ink-2); }
+.tile-note { font-size: var(--fs-sm); color: var(--ink-2); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover { background: var(--hover); }
