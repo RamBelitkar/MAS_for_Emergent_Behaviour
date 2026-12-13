@@ -18,7 +18,7 @@ export const ApiPath = z.string().max(300).refine((p) => {
   const [path, query] = p.split("?", 2);
   if (path === "/events") return query === undefined || /^[a-z_=0-9.,&]*$/.test(query);
   if (path?.startsWith("/agents/")) return AGENT_ID.test(path.slice(8)) && query === undefined;
-  return ["/status", "/agents", "/world", "/metrics/local", "/health"].includes(path ?? "") && query === undefined;
+  return ["/status", "/agents", "/world", "/metrics/local", "/metrics/interactions", "/health"].includes(path ?? "") && query === undefined;
 }, "path not allowed");
 
 export const ControlArgs = z.object({

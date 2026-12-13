@@ -1,7 +1,7 @@
 // Client-side view cache (Zustand). Everything here is a copy of what the town service reported;
 // the renderer never computes or changes simulation state (README_ELECTRON_APP §2).
 import { create } from "zustand";
-import type { AgentSummary, EventEnvelope, LocalMetrics, StreamMessage, TownStatus, WorldView } from "../generated";
+import type { AgentSummary, EventEnvelope, InteractionSeries, LocalMetrics, StreamMessage, TownStatus, WorldView } from "../generated";
 import type { ServiceState } from "../../../preload/api";
 import type { StreamState } from "./stream";
 
@@ -18,6 +18,7 @@ type Store = {
   agents: Record<string, AgentSummary>;
   world: WorldView | null;
   metrics: LocalMetrics | null;
+  interactions: InteractionSeries | null;
   events: EventEnvelope[];
   lastSeq: number;
   holdings: Point[];
@@ -31,6 +32,7 @@ type Store = {
   setAgents(list: AgentSummary[]): void;
   setWorld(w: WorldView): void;
   setMetrics(m: LocalMetrics): void;
+  setInteractions(i: InteractionSeries): void;
   addEvents(list: EventEnvelope[]): void;
   onStream(m: StreamMessage): void;
   select(id: string | null): void;
@@ -78,6 +80,7 @@ export const useStore = create<Store>((set, get) => ({
   agents: {},
   world: null,
   metrics: null,
+  interactions: null,
   events: [],
   lastSeq: 0,
   holdings: [],
@@ -96,6 +99,7 @@ export const useStore = create<Store>((set, get) => ({
     set((s) => ({ world, prices: Object.keys(values).length ? pushPoint(s.prices, { tick: world.tick, values }) : s.prices }));
   },
   setMetrics: (metrics) => set((s) => ({ metrics, holdings: pushPoint(s.holdings, { tick: metrics.tick, values: metrics.holdings }) })),
+  setInteractions: (interactions) => set({ interactions }),
   addEvents: (list) => {
     const fresh = list.filter((e) => e.town_sequence > get().lastSeq);
     if (!fresh.length) return;

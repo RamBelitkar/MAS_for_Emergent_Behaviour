@@ -10,6 +10,7 @@ import { ConnectionBar } from "../features/town/ConnectionBar";
 import { TownHeader } from "../features/town/TownHeader";
 import { Economy } from "../features/town/tabs/Economy";
 import { Institutions } from "../features/town/tabs/Institutions";
+import { Interactions } from "../features/town/tabs/Interactions";
 import { Messages } from "../features/town/tabs/Messages";
 import { Relationships } from "../features/town/tabs/Relationships";
 import { System } from "../features/town/tabs/System";
@@ -18,7 +19,7 @@ import { api } from "../lib/api";
 import { openStream } from "../lib/stream";
 import { useStore } from "../lib/store";
 
-const TABS = ["Timeline", "Economy", "Relationships", "Institutions", "Messages", "System"] as const;
+const TABS = ["Timeline", "Interactions", "Economy", "Relationships", "Institutions", "Messages", "System"] as const;
 type Tab = (typeof TABS)[number];
 const BACKFILL = ["communication.message_sent", "trade.committed"];
 
@@ -82,7 +83,7 @@ export function App() {
       n++;
       try {
         s.setStatus(await api.status());
-        if (n % 2 === 0) { s.setWorld(await api.world()); s.setMetrics(await api.metrics()); }
+        if (n % 2 === 0) { s.setWorld(await api.world()); s.setMetrics(await api.metrics()); s.setInteractions(await api.interactions()); }
         if (useStore.getState().error?.startsWith("Cannot reach")) s.setError(null);
       } catch (e) {
         s.setError(`Cannot reach the town service: ${(e as Error).message}`);
@@ -121,6 +122,7 @@ export function App() {
           <Tabs tabs={TABS} value={tab} onChange={setTab} />
           <div className="body flush">
             {tab === "Timeline" && <Timeline />}
+            {tab === "Interactions" && <Interactions />}
             {tab === "Economy" && <Economy />}
             {tab === "Relationships" && <Relationships />}
             {tab === "Institutions" && <Institutions />}

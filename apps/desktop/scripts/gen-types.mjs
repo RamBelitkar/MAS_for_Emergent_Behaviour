@@ -7,7 +7,7 @@ import { resolve } from "node:path";
 
 const schemaDir = resolve(import.meta.dirname, "../../../build/json-schema");
 const outDir = resolve(import.meta.dirname, "../renderer/src/generated");
-const wanted = ["TownStatus", "ControlCommand", "StreamMessage", "AgentSummary", "AgentDetail", "WorldView", "LocalMetrics", "EventsPage", "EventEnvelope"];
+const wanted = ["TownStatus", "ControlCommand", "StreamMessage", "AgentSummary", "AgentDetail", "WorldView", "LocalMetrics", "EventsPage", "EventEnvelope", "InteractionSeries"];
 if (!existsSync(schemaDir)) {
   console.error(`missing ${schemaDir}: run 'python -m mas.contracts export-schema --out build/json-schema' first`);
   process.exit(1);

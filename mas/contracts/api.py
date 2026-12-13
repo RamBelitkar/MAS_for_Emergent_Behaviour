@@ -161,6 +161,35 @@ class LocalMetrics(Contract):
     cross_town: dict[str, int] = Field(default_factory=dict)
 
 
+class InteractionPoint(Contract):
+    """One window of resident-to-resident interactions (README_TOWN_DASHBOARD §3.1)."""
+
+    tick: NonNegInt  # first tick of the window
+    interactions: NonNegInt
+    per_resident_per_day: float = Field(ge=0)
+    # the same over the last ROLLING windows (2 days), the smoothed line on the town screen
+    rolling_per_resident_per_day: float = Field(default=0, ge=0)
+    by_kind: dict[str, int]
+    cross_town: NonNegInt = 0
+    active_residents: NonNegInt = 0
+
+
+class ResidentInteractions(Contract):
+    agent_id: str
+    name: str
+    last_window: NonNegInt  # interactions in the last completed window
+    total: NonNegInt
+    partners: NonNegInt  # distinct residents interacted with so far
+    status: str
+
+
+class InteractionSeries(Contract):
+    window_ticks: NonNegInt
+    tick: NonNegInt
+    points: list[InteractionPoint]
+    residents: list[ResidentInteractions]
+
+
 class EventsPage(Contract):
     events: list[dict[str, Any]]
     next_after_seq: NonNegInt
