@@ -75,6 +75,8 @@ One definition for every term used across the documentation. When another docume
 | **Connectivity** | The town's view of its links in the local API (`/status` → `connectivity`): `online`, `partial`, `offline` or `standalone`, with queued messages per peer and events not yet acknowledged by the observer. Shown as the connection strip on the town screen. |
 | **Lab file** | `configs/lab/lab.yaml`: the LAN address, port and public key of every town PC and the observer PC for one shared run; `python -m mas.lab init` writes it and derives every PC's config from it. |
 | **Lab bundle** | The folder `mas.lab init` writes for one PC (`keys/lab-bundles/<id>/`): that PC's private key and the generated configs, carried to the PC by USB stick and installed with `mas.lab install`. |
+| **Setup file** | A lab bundle as one file, `<id>.maslab` (a zip): what the installed app imports to become a town PC; the monitoring PC makes one per town with "Create the lab". It holds that PC's private key. See [README_INSTALLATION](../07-operations/README_INSTALLATION.md). |
+| **mas-node** | The frozen Python program inside the installer (`town`, `observer`, `lab`, `keys` sub-commands), so lab PCs need no Python. |
 | **Display mode** | The desktop app on a town PC's own screen (`--display`): full screen, pixel town view, larger connection strip, no display sleep. |
 
 ## 5. Research terms

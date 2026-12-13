@@ -20,13 +20,14 @@ for the other towns, and a town that loses its links keeps running and catches u
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from mas.lab import doctor
-from mas.lab.setup import LabError, init, install, load_lab, whoami
+from mas.lab.setup import LabError, init, install, load_lab, pack, role_info, whoami
 from mas.lab.start import start
 
 REPO = Path(__file__).resolve().parents[2]
@@ -49,10 +50,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--start-gate", type=int, default=600, help="seconds a new run waits for all towns (0: none)"
     )
+    p.add_argument("--pack", metavar="DIR", help="also write one setup file per PC (<id>.maslab) into DIR")
 
     p = sub.add_parser("install", help="install a bundle made by init on this PC")
     p.add_argument("bundle")
     p.add_argument("--force", action="store_true", help="replace a different existing key")
+
+    p = sub.add_parser("whoami", help="print this PC's role and files (JSON; used by the desktop app)")
+    p.add_argument("--as", dest="me", metavar="ID")
 
     for name, text in (("doctor", "check this PC"), ("start", "run this PC's town or the observer")):
         p = sub.add_parser(name, help=text)
@@ -86,6 +91,10 @@ def main(argv: list[str] | None = None) -> int:
             print("wrote configs/lab/ and the bundles:")
             for b in bundles:
                 print(f"  {b.relative_to(repo)}   -> copy to the {b.name} PC (it holds a private key)")
+            if args.pack:
+                print("setup files for the packaged app:")
+                for b in bundles:
+                    print(f"  {pack(b, Path(args.pack).resolve())}")
             print("then on each PC: python -m mas.lab install <bundle> && python -m mas.lab doctor")
             return 0
         if args.cmd == "install":
@@ -95,6 +104,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         lab = load_lab(repo)
         me = whoami(repo, lab, args.me)
+        if args.cmd == "whoami":
+            print(json.dumps(role_info(lab, me)))
+            return 0
         if args.cmd == "doctor":
             checks = doctor.run(repo, lab, me)
             print(doctor.render(checks))

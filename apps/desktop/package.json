@@ -13,7 +13,10 @@
     "check:tokens": "node scripts/check-tokens.mjs",
     "check": "npm run typecheck && npm run check:tokens && npm run build",
     "start": "npm run build && electron .",
-    "dev": "npm run build:main && electron . --dev"
+    "dev": "npm run build:main && electron . --dev",
+    "dist": "npm run build && electron-builder",
+    "dist:win": "npm run build && electron-builder --win nsis",
+    "dist:linux": "npm run build && electron-builder --linux AppImage"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -21,6 +24,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
     "json-schema-to-typescript": "^15.0.3",
     "typescript": "^5.7.2",
@@ -31,5 +35,64 @@
     "react-dom": "^18.3.1",
     "zod": "^3.24.1",
     "zustand": "^5.0.2"
+  },
+  "author": "MAS for Emergent Behaviour",
+  "build": {
+    "appId": "org.mas-emergent.lab",
+    "productName": "MAS Lab",
+    "artifactName": "MAS-Lab-Setup-${version}.${ext}",
+    "directories": {
+      "output": "../../build/installer",
+      "buildResources": "packaging"
+    },
+    "files": [
+      "dist/**",
+      "!dist/**/*.map",
+      "package.json",
+      "!node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../../build/package/mas-node",
+        "to": "mas-node"
+      },
+      {
+        "from": "../../configs",
+        "to": "seed/configs",
+        "filter": [
+          "**/*",
+          "!lab/**"
+        ]
+      },
+      {
+        "from": "../../prototype/configs",
+        "to": "seed/prototype/configs",
+        "filter": [
+          "*.yaml",
+          "!lab-observer.yaml"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": true,
+      "include": "packaging/installer.nsh",
+      "createDesktopShortcut": true,
+      "runAfterFinish": true,
+      "shortcutName": "MAS Lab"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Science",
+      "artifactName": "MAS-Lab-${version}.${ext}"
+    }
   }
 }

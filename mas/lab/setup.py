@@ -10,12 +10,18 @@ init (on any one PC, usually the observer PC):
     and a copy of the generated configs. Carry each bundle to its PC (USB stick or scp); the
     configs hold only public keys, so they can also be committed.
 install (on each PC): copies the bundle's key into ``keys/`` (mode 600) and the configs into place.
+
+pack: the same bundle as one file, ``<id>.maslab`` (a zip), for the packaged app: the town PCs get
+the installer plus their own setup file and nothing else (README_INSTALLATION).
 """
 
 from __future__ import annotations
 
 import contextlib
 import shutil
+import tempfile
+import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -176,11 +182,51 @@ def init(
     return bundles
 
 
+SETUP_SUFFIX = ".maslab"
+MAX_SETUP_BYTES = 5_000_000
+
+
+def pack(bundle: Path, out_dir: Path) -> Path:
+    """Write one bundle folder as a single setup file ``<out_dir>/<id>.maslab``."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / f"{bundle.name}{SETUP_SUFFIX}"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(p for p in bundle.rglob("*") if p.is_file()):
+            z.write(f, f.relative_to(bundle).as_posix())
+    with contextlib.suppress(OSError):
+        out.chmod(0o600)  # it holds a private key
+    return out
+
+
+def _unpack(file: Path, dest: Path) -> Path:
+    if file.stat().st_size > MAX_SETUP_BYTES:
+        raise LabError(f"{file} is too large to be a setup file")
+    try:
+        with zipfile.ZipFile(file) as z:
+            for name in z.namelist():
+                parts = Path(name).parts
+                if name.startswith(("/", "\\")) or ".." in parts or (parts and ":" in parts[0]):
+                    raise LabError(f"{file}: unsafe path {name!r} in the setup file")
+            z.extractall(dest)
+    except zipfile.BadZipFile:
+        raise LabError(f"{file} is not a setup file (made by `mas.lab init --pack`)") from None
+    return dest
+
+
 def install(repo: Path, bundle: Path, *, force: bool = False) -> list[str]:
-    """Copy one bundle into this checkout. Returns what was installed."""
+    """Copy one bundle (a folder or a ``.maslab`` setup file) into this checkout or data folder."""
+    if bundle.is_file():
+        with tempfile.TemporaryDirectory() as tmp:
+            return install(repo, _unpack(bundle, Path(tmp)), force=force)
     if not (bundle / "configs" / "lab" / "lab.yaml").exists():
         raise LabError(f"{bundle} is not a lab bundle (configs/lab/lab.yaml missing)")
     done = []
+    old_lab, new_lab = repo / LAB_FILE, bundle / LAB_FILE
+    if old_lab.exists() and old_lab.read_bytes() != new_lab.read_bytes() and (repo / "data" / "lab").exists():
+        # a different lab (new addresses or run): keep the old run's databases, start the new one fresh
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        (repo / "data" / "lab").rename(repo / "data" / f"lab-before-{stamp}")
+        done.append(f"data/lab-before-{stamp} (the previous lab's databases, moved there)")
     for src in sorted((bundle / "keys").glob("*")):
         dest = repo / "keys" / src.name
         if dest.exists() and dest.read_bytes() != src.read_bytes() and not force:
@@ -241,3 +287,18 @@ def local_addresses() -> set[str]:
     except OSError:
         pass
     return out
+
+
+def role_info(lab: LabConfig, me: str) -> dict[str, Any]:
+    """What the packaged desktop app needs to run this PC's part (paths relative to the data folder)."""
+    role = "observer" if me == "observer" else "town"
+    info: dict[str, Any] = {"role": role, "id": me, "run_id": lab.run_id}
+    info["towns"] = [{"town_id": t.town_id, "host": t.host, "port": t.port} for t in lab.towns]
+    if lab.observer is not None:
+        info["observer"] = {"host": lab.observer.host, "port": lab.observer.port}
+    if me == "observer":
+        info["config"] = str(OBSERVER_LAB.relative_to("prototype").as_posix())
+    else:
+        info["config"] = (LAB_DIR / f"{me}.yaml").as_posix()
+        info["db"] = f"data/lab/{me}.sqlite"
+    return info

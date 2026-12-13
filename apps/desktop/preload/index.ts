@@ -11,6 +11,11 @@ const CH = {
   appRestart: "mas:app:restart-service",
   appQuit: "mas:app:quit",
   serviceState: "mas:service:state",
+  labInfo: "mas:lab:info",
+  labImport: "mas:lab:import",
+  labCreate: "mas:lab:create",
+  labOpenSetupFolder: "mas:lab:open-setup-folder",
+  labRelaunch: "mas:lab:relaunch",
 } as const;
 
 const bridge: MasBridge = {
@@ -26,6 +31,13 @@ const bridge: MasBridge = {
       ipcRenderer.on(CH.serviceState, handler);
       return () => ipcRenderer.removeListener(CH.serviceState, handler);
     },
+  },
+  lab: {
+    info: () => ipcRenderer.invoke(CH.labInfo),
+    importSetup: () => ipcRenderer.invoke(CH.labImport),
+    create: (args) => ipcRenderer.invoke(CH.labCreate, args),
+    openSetupFolder: () => ipcRenderer.invoke(CH.labOpenSetupFolder),
+    relaunch: () => ipcRenderer.invoke(CH.labRelaunch),
   },
 };
 

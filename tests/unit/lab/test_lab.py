@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import stat
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ from mas.config.loader import load_town
 from mas.contracts.api import ObserverLinkView
 from mas.contracts.net import LinkStatus
 from mas.lab import doctor
-from mas.lab.setup import LabError, init, install, load_lab, whoami
+from mas.lab.setup import LabError, init, install, load_lab, pack, role_info, whoami
 from mas.lab.start import town_command
 from mas.net.signing import Signer
 from mas.town.views import connectivity
@@ -141,3 +142,53 @@ def test_connectivity_modes():
     c = connectivity(_rt(down, waiting="round_barrier"), obs_down)  # type: ignore[arg-type]
     assert c.mode == "offline" and c.offline_since_tick == 95 and c.waiting == "round_barrier"
     assert c.observer is not None and c.observer.behind == 300
+
+
+def test_setup_files_install_a_pc_and_a_new_lab_moves_the_old_run_aside(tmp_path):
+    """The packaged app's path: one ``.maslab`` file per PC (README_INSTALLATION)."""
+    coord = _repo(tmp_path)
+    bundles = init(coord, towns=TOWNS, observer="10.0.0.10", run_id="society-run-100-lab")
+    files = {b.name: pack(b, tmp_path / "usb") for b in bundles}
+    assert sorted(f.name for f in files.values()) == [
+        "observer.maslab",
+        "town-a.maslab",
+        "town-b.maslab",
+        "town-c.maslab",
+    ]
+    assert stat.S_IMODE(files["town-b"].stat().st_mode) == 0o600
+
+    pc = tmp_path / "town-b-pc"
+    shutil.copytree(REPO / "configs", pc / "configs")
+    install(pc, files["town-b"])
+    lab = load_lab(pc)
+    assert whoami(pc, lab) == "town-b"
+    assert not (pc / "keys" / "town-a.ed25519").exists()
+    info = role_info(lab, "town-b")
+    assert info["role"] == "town" and info["config"] == "configs/lab/town-b.yaml"
+    assert info["db"] == "data/lab/town-b.sqlite" and info["run_id"] == "society-run-100-lab"
+    assert role_info(lab, "observer")["config"] == "configs/lab-observer.yaml"
+
+    # the same file again keeps the run; a new lab moves its databases aside and starts fresh
+    (pc / "data" / "lab").mkdir(parents=True)
+    (pc / "data" / "lab" / "town-b.sqlite").write_text("old run")
+    install(pc, files["town-b"])
+    assert (pc / "data" / "lab" / "town-b.sqlite").exists()
+    bundles = init(coord, towns=TOWNS, observer="10.0.0.10", run_id="society-run-101-lab")
+    new = pack(next(b for b in bundles if b.name == "town-b"), tmp_path / "usb2")
+    install(pc, new)
+    assert not (pc / "data" / "lab").exists()
+    assert [p.name.startswith("lab-before-") for p in (pc / "data").iterdir()] == [True]
+    assert load_lab(pc).run_id == "society-run-101-lab"
+
+
+def test_setup_file_must_be_a_safe_zip(tmp_path):
+    bad = tmp_path / "evil.maslab"
+    with zipfile.ZipFile(bad, "w") as z:
+        z.writestr("../outside.txt", "x")
+    with pytest.raises(LabError, match="unsafe path"):
+        install(tmp_path / "pc", bad)
+    junk = tmp_path / "junk.maslab"
+    junk.write_text("not a zip")
+    with pytest.raises(LabError, match="not a setup file"):
+        install(tmp_path / "pc", junk)
+    assert not (tmp_path / "outside.txt").exists()

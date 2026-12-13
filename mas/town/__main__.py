@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import signal
 import sys
 from pathlib import Path
@@ -129,7 +130,8 @@ def main(argv: list[str] | None = None) -> int:
     async def _run() -> int:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(sig, rt.request_stop)
+            with contextlib.suppress(NotImplementedError):  # Windows: stop via the API or the console
+                loop.add_signal_handler(sig, rt.request_stop)
         return await rt.run(max_ticks=args.max_ticks, tick_ms=args.tick_ms)
 
     try:
@@ -167,7 +169,6 @@ def _experiment_args(args: argparse.Namespace, config_hash: str) -> tuple[Any, A
 
 
 async def _service(rt: TownRuntime, args: argparse.Namespace) -> int:
-    import contextlib
     import os
     import secrets
 
@@ -205,7 +206,8 @@ async def _service(rt: TownRuntime, args: argparse.Namespace) -> int:
     )
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, service.shutdown.set)
+        with contextlib.suppress(NotImplementedError):  # Windows: the app stops it via /control/stop
+            loop.add_signal_handler(sig, service.shutdown.set)
 
     class _Server(uvicorn.Server):
         @contextlib.contextmanager
